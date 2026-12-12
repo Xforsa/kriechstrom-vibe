@@ -253,6 +253,15 @@ static float te_shape(int ty, float s, float t, float d, float u)
     case 16: return vd_sin(u * (2.0f + d) + t * 0.6f) * 0.8f;                                                         /* SHIFT */
     case 17: { float k = s * (1.0f + 4.0f * d); return (k > 0 ? k / (1.0f + k) : k * 0.4f / (1.0f - k * 0.4f) * 1.4f) * 1.3f; }   /* GRIND */
     case 18: return te_rnd((uint32_t)(u * 40.0f) + (uint32_t)(t * 8.0f) * 97u) < 0.5f ? vd_sin(u * 4.0f + t) * 0.8f : 0.0f;   /* GRAIN */
+    case 19: { float e = te_wrap(u * 2.0f - t * 0.3f); return vd_sin(u * 6.0f + t) * (0.3f + 0.7f * (1.0f - e) * (1.0f - e)) * vd_sin(u * 24.0f * (1.0f - e) + 0.25f); }   /* ACID */
+    case 20: return s;                                                                                              /* VOWEL */
+    case 21: { float m = vd_sin(t * 0.25f + u * 1.0f); return vd_sin(u * 2.0f + t * 0.4f) * 0.5f * (1.0f + m) * 0.7f + vd_sin(u * 14.0f + t) * 0.5f * (1.0f - m) * 0.35f; }   /* TREM */
+    case 22: return s;                                                                                              /* EQ */
+    case 23: { float a = vd_sin(t * 0.8f); return vd_sin(u * (2.0f + 0.3f * a) + t * 0.4f) * (0.7f + 0.3f * a); }      /* ROTOR */
+    case 24: { float e = te_wrap(u + t * 0.05f); return vd_sin(e * e * 40.0f) * (1.0f - e) * 0.9f; }                /* SPRING */
+    case 25: return s * 0.85f;                                                                                      /* LOSS */
+    case 26: { float uu = u * 4.0f - (float)(int)(u * 4.0f); return vd_sin(uu * 1.5f) * (1.0f - uu) * 0.9f; }       /* STUTR */
+    case 27: { float k = s * (3.0f + 5.0f * d) + 0.4f; return (k / (1.0f + vd_absf(k)) - 0.28f) * 1.15f; }            /* AMP */
     default: return s * (0.3f + 0.7f * vd_absf(vd_sin(t * 2.0f)));                                                  /* INFCT */
     }
 }

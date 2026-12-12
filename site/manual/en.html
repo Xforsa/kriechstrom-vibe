@@ -164,9 +164,9 @@ and pad 8 all of them.</p>
   <li>Each track has three pedals in a row (the first is the project's INSERT, as on the FM-1), the input has three,
     the whole mix two (INPUT PEDALS and MASTER PEDALS, at the end of FX).</li>
   <li>The pedal the knobs turn is framed red: pick it with DATA, F5 or a click. ENC 1 its type (one of thirteen:
-    SOFT HARD FOLD FUZZ CRUSH PHASR FLANG CHOR MUFF BASS SMASH DAMG INFCT, and on every pedal but a track's first, five
-    more of the VIBE's own), SHIFT + ENC 1 its mix, ENC 2-4 its knobs.</li>
-  <li>The VIBE's own five, each a thing none of the thirteen does:
+    SOFT HARD FOLD FUZZ CRUSH PHASR FLANG CHOR MUFF BASS SMASH DAMG INFCT, and on every pedal but a track's first,
+    fourteen more of the VIBE's own), SHIFT + ENC 1 its mix, ENC 2-4 its knobs.</li>
+  <li>The VIBE's own fourteen, each a thing none of the thirteen does:
     <ul>
       <li><b>SNAP</b> (ATK, BODY, DRIVE): a transient shaper. ATK pushes the attack of each hit up or pulls it back,
         BODY the ring after it, DRIVE a drive after both. Snappier drums without a compressor.</li>
@@ -180,6 +180,25 @@ and pad 8 all of them.</p>
         0.4 s after the sound stops. Its level is kept.</li>
       <li><b>GRAIN</b> (PITCH, SPRAY, FDBK): a grain delay an eighth back, its grains pitched (an octave up at first,
         -12 to +12), SPRAY scatters them in time, FDBK feeds them back: a shimmer climbing an octave each repeat.</li>
+      <li><b>ACID</b> (FREQ, ENV, RES): an envelope filter. The louder the sound, the further a resonant low-pass
+        opens from FREQ (ENV right) or closes (left). Squelch on a bass, a wah on drums.</li>
+      <li><b>VOWEL</b> (VOWEL, MOVE, RES): three formants glide through A E I O U; MOVE sweeps them once a bar, RES
+        makes them narrower. A synth that talks.</li>
+      <li><b>TREM</b> (RATE, DEPTH, SHAPE): a harmonic tremolo in time: the lows and the highs rise and fall by turns,
+        SHAPE from a sine to a square.</li>
+      <li><b>EQ</b> (LOW, MID, HIGH): three bands, each -15 to +15 dB: a shelf under 120 Hz, a bell at 1.2 kHz, a
+        shelf over 5 kHz.</li>
+      <li><b>ROTOR</b> (SPEED, DRIVE, HORN): a rotating speaker. SLOW or FAST, the horn gets there in a second, the
+        drum in four; DRIVE a valve before it, HORN the balance of horn and drum.</li>
+      <li><b>SPRING</b> (DECAY, TONE, DRIP): a spring tank. Each hit comes back as a chirp (DRIP how much), DECAY how
+        long it rings, TONE how bright.</li>
+      <li><b>LOSS</b> (TIME, LOSS, FDBK): an echo down a bad line. Its repeats come in packets of 30 ms, and LOSS
+        loses some: gone, the one before again, or crushed to a buzz. FDBK sends them round again, breaking up more
+        each time.</li>
+      <li><b>STUTR</b> (LEN, REPS, DRONE): a stutter that follows the playing. Each new hit or note has its start (LEN,
+        15 to 150 ms) played again REPS times at once, then that start loops softly under the sound and fades (DRONE).</li>
+      <li><b>AMP</b> (GAIN, TONE, SAG): a valve amp into a 4x12. GAIN its preamp, TONE its presence, SAG how much its
+        supply gives under the loud. Its level is kept.</li>
     </ul></li>
   <li>The window of each pedal shows what it does to a wave; the LED and the signal on the cables show how hard.</li>
   <li>Each of the thirteen is its own box, so you know it at a glance: SOFT white with coloured knobs, HARD a rusted
@@ -188,7 +207,10 @@ and pad 8 all of them.</p>
     on felt, BASS black and brass with a needle, SMASH dented steel with a red stomp, DAMG a burnt board, INFCT a tube
     of something green. The VIBE's five too: SNAP signal red with a steel bar that jumps on each hit, ROT damp and
     mouldy, SHIFT night blue with a turning spiral, GRIND raw scored steel with a wheel throwing sparks, GRAIN sand
-    with an hourglass. Each one's screen is its own kind too.</li>
+    with an hourglass, ACID acid yellow with a resonance peak that jumps, VOWEL violet with a mouth that opens, TREM
+    mustard with a lamp blinking in time, EQ pale blue with a grid, ROTOR organ green with a horn turning, SPRING
+    copper with a coil that shakes, LOSS terminal teal with a modem's lights, STUTR hot pink with a stack of bars, AMP
+    oxblood tolex with a valve glowing. Each one's screen is its own kind too.</li>
 </ul>
 
 <h2 id="sampler">The sampler</h2>

@@ -104,7 +104,7 @@ sys.exit(1 if bad else 0)
 PY
 # the VIBE's own pedals: none sounds as one of the core's, each does its own thing, none much louder
 cc -O2 -w -D_FORTIFY_SOURCE=0 -Ibuild/gen -Ikriechstrom/gen -Ikriechstrom -o build/vped_cmp tests/vped_cmp.c -lm
-build/vped_cmp tests/chord.wav > build/vped_cmp.txt && ok "pedals: SNAP ROT SHIFT GRIND GRAIN apart from the old" ok || { cat build/vped_cmp.txt; ok "pedals apart" FAIL; }
+build/vped_cmp tests/chord.wav > build/vped_cmp.txt && ok "pedals: the VIBE's fourteen apart from the thirteen" ok || { cat build/vped_cmp.txt; ok "pedals apart" FAIL; }
 # the screens for the site, README and manual, made anew (a change you can see shows in git as changed docs/*.png)
 python3 tools/make_shots.py >/dev/null && ok "screens: docs/*.png from this build" ok || ok "screens" FAIL
 [ $fail = 0 ] && echo "ALL PASSED" || { echo "FAILED"; exit 1; }

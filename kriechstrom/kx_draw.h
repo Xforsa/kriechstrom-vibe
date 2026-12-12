@@ -685,7 +685,9 @@ static void kx_draw_user(int x, int y, int w, int h)
  * the pedal shows what it does to a wave (kx_te.h), its name, the footswitch and the LED */
 static const uint32_t PED_RGB[KX_PT_N] = {0x26262A, 0xE08A3A, 0xE0402A, 0xE8C040, 0xA060D0, 0x60C050, 0x40B8C8, 0x5A8AE8,
                                           0x50D0A0, 0xB8B850, 0xC07A40, 0xA8A8B0, 0xFF3A20, 0xE050A0,
-                                          0xFF4A36, 0x9AB050, 0x6A9AFF, 0xFF8A30, 0xE0D0A0};   /* (the VIBE's five) */
+                                          0xFF4A36, 0x9AB050, 0x6A9AFF, 0xFF8A30, 0xE0D0A0,    /* (the VIBE's own) */
+                                          0xD8F020, 0xB070F0, 0xE0A830, 0x70B8E8, 0x60C080, 0xD07840, 0x40E0C0,
+                                          0xFF4A9A, 0xF0C070};
 static void kx_knob(float cx, float cy, float r, float pos, uint32_t ink)
 {
     float a = 0.375f - pos * 0.75f, dx = vd_sin(a + 0.25f), dy = -vd_sin(a);   /* (270 degrees, as a real one) */
@@ -717,7 +719,16 @@ static const ped_face PED_FACE[KX_PT_N] = {
     {0x24261A, 0xD8D0A0, PK_FLAT, 2},             /* ROT   damp and mouldy, a stain running */
     {0x0E1428, 0x9AC8FF, PK_DIAL, 3},             /* SHIFT night blue, a spiral turning */
     {0x3A3A3E, 0xF0F0EC, PK_SQUARE, 0},           /* GRIND raw steel, scored, a wheel throwing sparks */
-    {0xCFC6B0, 0x161616, PK_FLAT, 1}};            /* GRAIN sand, an hourglass */
+    {0xCFC6B0, 0x161616, PK_FLAT, 1},             /* GRAIN sand, an hourglass */
+    {0xC8D81E, 0x101008, PK_DIAL, 3},             /* ACID  acid yellow, a resonance peak that jumps */
+    {0x3A1A4A, 0xF0E0FF, PK_FADER, 3},            /* VOWEL deep violet, faders, a mouth that opens */
+    {0xC89A2A, 0x16120A, PK_CHICKEN, 1},          /* TREM  mustard, a lamp blinking in time */
+    {0x8AB8D8, 0x0E141A, PK_FADER, 0},            /* EQ    pale blue, faders, a grid */
+    {0x1E3A24, 0xE8DCC0, PK_CREAM, 1},            /* ROTOR organ green, louvres, a horn turning */
+    {0xA8582A, 0xF4E8D8, PK_SQUARE, 2},           /* SPRING copper, a coil that shakes */
+    {0x1E4A4A, 0xA0FFE0, PK_FLAT, 0},             /* LOSS  terminal teal, a modem's lights */
+    {0xC81E5A, 0xFFF0F4, PK_BIG, 2},              /* STUTR hot pink, a stack of bars */
+    {0x3A1410, 0xE8DCC8, PK_CHICKEN, 0}};         /* AMP   oxblood tolex, a grille, a valve glowing */
 static uint32_t ped_h;
 static uint32_t ped_rnd(void) { ped_h = ped_h * 1664525u + 1013904223u; return ped_h >> 8; }
 static int ped_rn(int n) { return (int)(ped_rnd() % (uint32_t)(n > 0 ? n : 1)); }
@@ -886,6 +897,23 @@ static void ped_body(int ty, int x, int y, int w, int h, const ped_face *F, uint
         for (i = 0; i < 160; i++)
             vg_rect(x + 2 + ped_rn(w - 4), y + 2 + ped_rn(h - 4), 1, 1, (ped_rnd() & 1u) ? 0xB8AE96 : 0xE2DAC6);
         break;
+    case 22:                                      /* EQ: a grid, as a graph's */
+        for (i = 0; i < 7; i++)
+            vg_rect(x + 4, y + 8 + i * 6, w - 8, 1, vg_mix(F->body, 0x000000, 0.12f));
+        break;
+    case 23:                                      /* ROTOR: louvres */
+        for (i = 0; i < 6; i++)
+            vg_rect(x + 8, y + h - 30 + i * 3, 30, 1, vg_mix(F->body, 0x000000, 0.45f));
+        break;
+    case 25:                                      /* LOSS: vents */
+        for (i = 0; i < 8; i++)
+            vg_rect(x + w - 40 + i * 4, y + 4, 2, 10, vg_mix(F->body, 0x000000, 0.4f));
+        break;
+    case 27:                                      /* AMP: the grille cloth, a weave */
+        for (i = 0; i < 40; i++)
+            vg_rect(x + 3 + ped_rn(w - 6), y + 3 + ped_rn(h - 6), 2, 1, (ped_rnd() & 1u) ? 0x4A1C16 : 0x2A0C08);
+        vg_rect(x, y, w, 2, 0xE8DCC8);            /* (its piping) */
+        break;
     case 14:                                      /* SNAP: two bolts and a warning edge */
         vg_rect(x, y, w, 3, 0xF4ECE4);
         break;
@@ -973,6 +1001,61 @@ static void ped_mark(int ty, int x, int y, int w, int h, float lvl, const ped_fa
             vg_rect((int)cx, (int)(cy + te_wrap(t * 0.8f + (float)i * 0.33f) * 7.0f), 1, 1, 0x161616);
         break;
     }
+    case 19: {                                    /* ACID: a resonance peak, jumping with the level */
+        float bx = (float)(x + w - 64), by = (float)(y + h - 8), pk = 4.0f + 10.0f * vd_minf(lvl, 1.0f), ppx = bx, ppy = by - 3.0f;
+        for (i = 1; i <= 20; i++) {
+            float u = (float)i / 20.0f, e = u - 0.55f, yy = by - 3.0f - pk / (1.0f + e * e * 160.0f) + (u > 0.6f ? (u - 0.6f) * 30.0f : 0.0f);
+            vg_line(ppx, ppy, bx + u * 24.0f, yy, 1.4f, 0x101008);
+            ppx = bx + u * 24.0f, ppy = yy;
+        }
+        break;
+    }
+    case 20: {                                    /* VOWEL: a mouth, opening with the sound */
+        float cx = (float)(x + w - 52), cy = (float)(y + h - 14), o = 1.0f + 5.0f * vd_minf(lvl, 1.0f);
+        vg_circle(cx - 4.0f, cy, o + 1.5f, 0xF0E0FF), vg_circle(cx + 4.0f, cy, o + 1.5f, 0xF0E0FF);
+        vg_rect((int)cx - 4, (int)(cy - o - 1.5f), 8, (int)(2.0f * o + 3.0f), 0xF0E0FF);
+        vg_circle(cx - 4.0f, cy, o, 0x14061C), vg_circle(cx + 4.0f, cy, o, 0x14061C);
+        vg_rect((int)cx - 4, (int)(cy - o), 8, (int)(2.0f * o), 0x14061C);
+        break;
+    }
+    case 21: {                                    /* TREM: a lamp blinking in time */
+        float on = 0.5f + 0.5f * vd_sin(t * 1.3f);
+        vg_circle((float)(x + w - 52), (float)(y + h - 14), 6.0f, 0x2A1E06);
+        vg_circle((float)(x + w - 52), (float)(y + h - 14), 4.5f, vg_mix(0x4A2A06, 0xFFD060, lvl > 0.05f ? on : 0.1f));
+        break;
+    }
+    case 23: {                                    /* ROTOR: the horn turning, faster as it plays */
+        float cx = (float)(x + w - 52), cy = (float)(y + h - 14), a = t * (0.2f + 1.2f * vd_minf(lvl * 2.0f, 1.0f));
+        vg_circle(cx, cy, 2.0f, 0xE8DCC0);
+        vg_line(cx - vd_sin(a + 0.25f) * 9.0f, cy - vd_sin(a) * 3.0f, cx + vd_sin(a + 0.25f) * 9.0f, cy + vd_sin(a) * 3.0f, 2.0f, 0xE8DCC0);
+        vg_circle(cx + vd_sin(a + 0.25f) * 9.0f, cy + vd_sin(a) * 3.0f, 2.5f, 0xE8DCC0);
+        break;
+    }
+    case 24: {                                    /* SPRING: a coil, shaking when struck */
+        float cx = (float)(x + w - 66), cy = (float)(y + h - 14), j = lvl * 2.5f * vd_sin(t * 7.0f), ppx = cx, ppy = cy;
+        for (i = 1; i <= 12; i++) {
+            float nx = cx + (float)i * 2.4f, ny = cy + ((i & 1) ? -4.0f : 4.0f) + j * (float)(i & 3) * 0.3f;
+            vg_line(ppx, ppy, nx, ny, 1.2f, 0xF4E8D8);
+            ppx = nx, ppy = ny;
+        }
+        break;
+    }
+    case 25:                                      /* LOSS: a modem's lights, flickering as packets go */
+        for (i = 0; i < 4; i++) {
+            uint32_t r = te_hash((uint32_t)(t * 9.0f) * 31u + (uint32_t)i);
+            vg_rect(x + w - 74 + i * 7, y + h - 16, 4, 4, lvl > 0.05f && (r & 3u) ? 0xA0FFE0 : 0x0E2A2A);
+        }
+        break;
+    case 26:                                      /* STUTR: a stack of bars, the same one again */
+        for (i = 0; i < 4; i++)
+            vg_rect(x + w - 64 + i * 6, y + h - 22, 4, 14, i == (int)(t * 4.0f) % 4 && lvl > 0.05f ? 0xFFFFFF : 0x7A1236);
+        break;
+    case 27: {                                    /* AMP: a valve, glowing with what it plays */
+        float g = 0.25f + 0.75f * vd_minf(lvl * 1.5f, 1.0f);
+        vg_round(x + w - 58, y + h - 26, 10, 18, 4, 0x2A2A2E);
+        vg_circle((float)(x + w - 53), (float)(y + h - 14), 3.5f, vg_mix(0x7A3010, 0xFFB050, g));
+        break;
+    }
     case 13:                                      /* bubbles rising in the tube */
         for (i = 0; i < 5; i++) {
             float u = te_wrap(t * (0.3f + 0.1f * (float)i) + (float)i * 0.21f);
@@ -1015,6 +1098,15 @@ static void ped_screen(int ty, int x, int y, int w, int h, const int16_t *v, flo
     case 16: bg = 0x040818, ink = 0x8AB4FF; break;                /* SHIFT: stripes climbing */
     case 17: bg = 0x100202, ink = 0xFFE8C8; break;                /* GRIND: white hot, a red glow */
     case 18: bg = 0x16120A, ink = 0xF0E0B0; break;                /* GRAIN: grains */
+    case 19: bg = 0x0A0C00, ink = 0xD8FF20; break;                /* ACID: the wave squelching */
+    case 20: bg = 0x0E0414, ink = 0xE0B0FF; break;                /* VOWEL: three formants */
+    case 21: bg = 0x120C02, ink = 0xFFC850; break;                /* TREM: lows and highs by turns */
+    case 22: bg = 0x040A10, ink = 0x9AD8FF; break;                /* EQ: its curve */
+    case 23: bg = 0x040C06, ink = 0xA0E8B0; break;                /* ROTOR: coming and going */
+    case 24: bg = 0x100804, ink = 0xFFB070; break;                /* SPRING: a chirp ringing out */
+    case 25: bg = 0x020A0A, ink = 0x60FFD0; break;                /* LOSS: packets, some missing */
+    case 26: bg = 0x100208, ink = 0xFF70B0; break;                /* STUTR: the start again */
+    case 27: bg = 0x0C0402, ink = 0xFFB060; break;                /* AMP: clipped, warm */
     default: break;
     }
     if (!on)
@@ -1160,6 +1252,58 @@ static void ped_screen(int ty, int x, int y, int w, int h, const int16_t *v, flo
                 vg_rect(x + i * w / n, vy[i] + (int)((r >> 10) % 5u) - 2, 2, 2, (r & 7u) ? ink : vg_mix(bg, ink, 0.4f));
         }
         break;
+    case 20: {                                    /* three formant peaks, gliding */
+        int xx, ly = y + h - 2;
+        for (xx = 0; xx < w; xx += 2) {
+            float u = (float)xx / (float)w, e = 0.0f, q;
+            int k;
+            for (k = 0; k < 3; k++) {
+                float c = 0.15f + 0.3f * (float)k + 0.08f * vd_sin(t * 0.3f + (float)k * 0.3f) * (float)(k + 1) * d;
+                q = (u - c) * 18.0f;
+                e += (1.0f - 0.25f * (float)k) / (1.0f + q * q);
+            }
+            vg_rect(x + xx, ly - (int)(e * (float)(h - 6) * (0.4f + 0.6f * vd_minf(lv, 1.0f))), 2, 2, ink);
+        }
+        break;
+    }
+    case 22: {                                    /* the curve of its three bands, as the knobs set it */
+        float L = (float)clamp(v[1], -15, 15) / 15.0f, M = (float)clamp(v[2], -15, 15) / 15.0f;
+        float H = (float)clamp(v[3], -15, 15) / 15.0f;
+        int xx, ppy = cy;
+        vg_rect(x, cy, w, 1, dim);
+        for (xx = 0; xx <= w; xx += 2) {
+            float u = (float)xx / (float)w, lo = 1.0f / (1.0f + vd_exp2((u - 0.18f) * 30.0f)),
+                  hi = 1.0f / (1.0f + vd_exp2((0.78f - u) * 30.0f)), q = (u - 0.5f) * 7.0f, g;
+            int yy;
+            g = L * lo + H * hi + M / (1.0f + q * q);
+            yy = cy - (int)(g * (float)h * 0.4f);
+            if (xx)
+                vg_line((float)(x + xx - 2), (float)ppy, (float)(x + xx), (float)yy, 2.0f, ink);
+            ppy = yy;
+        }
+        break;
+    }
+    case 25:                                      /* packets: the wave in blocks, some gone */
+        for (i = 1; i <= n; i++) {
+            int nx = x + i * w / n, blk = i * 8 / n;
+            uint32_t r = te_hash((uint32_t)blk * 977u + (uint32_t)(t * 3.0f));
+            if ((r & 3u) || !on)
+                vg_line((float)px, (float)py, (float)nx, (float)vy[i], 2.0f, ink);
+            else if ((r & 4u))
+                vg_rect(nx, cy - 1, 2, 2, dim);
+            px = nx, py = vy[i];
+        }
+        break;
+    case 26: {                                    /* the start, then the same start again, dimmer each time */
+        int seg = n / 4, k;
+        for (i = 1; i <= n; i++) {
+            int nx = x + i * w / n;
+            k = i / (seg > 0 ? seg : 1);
+            vg_line((float)px, (float)py, (float)nx, (float)vy[i], 2.0f, k ? vg_mix(bg, ink, 1.0f - 0.2f * (float)k) : ink);
+            px = nx, py = vy[i];
+        }
+        break;
+    }
     case 13:                                      /* the source's hits, the track following, green */
         vg_circle((float)(x + 9), (float)cy, 6.0f + 3.0f * lv, C_RED);
         vg_circle((float)(x + 9), (float)cy, 3.0f, 0x000000);

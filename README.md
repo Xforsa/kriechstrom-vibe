@@ -30,7 +30,9 @@ mark grows behind every page as the master wears the mix out.
 - **Pedalboards:** three pedals a track (the first is the project's INSERT, as on the FM-1, two more after it), three
   on the input, two on the whole mix; any of KRIECHSTROM's thirteen, run by the FM-1's own code, and on all but a track's first five of the VIBE's own: SNAP
   (a transient shaper), ROT (a halo of sidebands round the note), SHIFT (a frequency shifter in a delay's loop), GRIND
-  (two drives with a resonant peak, a feedback that howls only while there is sound), GRAIN (a pitched grain delay). Each pedal shows on
+  (two drives with a resonant peak, a feedback that howls only while there is sound), GRAIN (a pitched grain delay), ACID (an envelope filter), VOWEL (three formants), TREM (a harmonic tremolo), EQ
+  (three bands), ROTOR (a rotating speaker), SPRING (a spring tank), LOSS (an echo losing its packets), STUTR (each
+  hit's start again, then a drone of it), AMP (a valve amp into a 4x12). Each pedal shows on
   its window what it does to a wave, live; DATA, F5 or a click picks the one the knobs turn. The extra pedals are kept
   in `pedals.kxs`.
 - **The sampler:** the input or the mix, recorded for 1, 2 or 4 bars from the next bar into the user slots USR1-3

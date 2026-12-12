@@ -5,6 +5,12 @@ All notable changes to KRIECHSTROM for VIBE FM. The format follows
 
 ## [Unreleased]
 
+### Added
+- nine more pedals of the VIBE's own: ACID (an envelope filter), VOWEL (three formants through A E I O U), TREM (a
+  harmonic tremolo in time), EQ (three bands, +-15 dB), ROTOR (a rotating speaker), SPRING (a spring tank), LOSS (an
+  echo losing its packets), STUTR (each hit's start again, then a drone of it), AMP (a valve amp into a 4x12)
+- each its own box and screen; the test measures them against the thirteen as it does the first five
+
 ## [0.5.22] - 2026-12-12
 
 On KRIECHSTROM 0.5.2 for the FM-1.

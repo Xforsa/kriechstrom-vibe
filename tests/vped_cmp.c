@@ -32,12 +32,13 @@ static float vd_minf(float a, float b) { return a < b ? a : b; }
 static float vd_clamp(float x, float a, float b) { return x < a ? a : x > b ? b : x; }
 static float vd_sqrt(float x) { return sqrtf(x); }
 static float vd_maxf_(float a, float b) { return a > b ? a : b; }
+static float vd_maxf(float a, float b) { return a > b ? a : b; }
 #include "../kriechstrom/kx_vped.h"
 
 #define SR 44100
 #define LEN (SR * 4)
 #define MIN_DB 3.0f
-static float sig[3][LEN];
+static float sig[3][LEN], noise[LEN];
 static float out[LEN], ref[LEN];
 
 static void run_core(int ty, int a, int b, const float *x, float *y)
@@ -191,6 +192,33 @@ static float peak_hz(const float *y, float *away)  /* the strongest bin's Hz; *a
     return (float)bi * SR / NF;
 }
 
+static float band(const float *y, float lo, float hi)   /* the power in lo .. hi Hz, dB */
+{
+    static double p[NF / 2];
+    double e = 1e-20;
+    int i;
+    power(y, p);
+    for (i = 1; i < NF / 2; i++)
+        if ((float)i * SR / NF >= lo && (float)i * SR / NF < hi)
+            e += p[i];
+    return 10.0f * log10f((float)e);
+}
+static void onepole(const float *x, float *y, float hz, int high)   /* a one-pole low-pass (or what is above it) */
+{
+    float a = 1.0f - expf(-6.2831853f * hz / SR), z = 0.0f;
+    int i;
+    for (i = 0; i < LEN; i++)
+        z += (x[i] - z) * a, y[i] = high ? x[i] - z : z;
+}
+static float corr(const float *a, const float *b, int n)
+{
+    double ab = 0, aa = 1e-20, bb = 1e-20;
+    int i;
+    for (i = 0; i < n; i++)
+        ab += (double)a[i] * b[i], aa += (double)a[i] * a[i], bb += (double)b[i] * b[i];
+    return (float)(ab / sqrt(aa * bb));
+}
+
 static int load_wav(const char *fn, float *y)
 {
     FILE *f = fopen(fn, "rb");
@@ -211,7 +239,11 @@ static int load_wav(const char *fn, float *y)
 
 int main(int argc, char **argv)
 {
-    static const char *NM[VP_N] = {"SNAP", "ROT", "SHIFT", "GRIND", "GRAIN"};
+    static const int16_t TS[VP_N][3] = {   /* the settings each is heard at (EQ's default is flat: a curve here) */
+        {40, -16, 0}, {70, 90, 70}, {20, 80, 2}, {70, 50, 40}, {12, 20, 50}, {30, 44, 90}, {0, 70, 70}, {3, 100, 30},
+        {9, -9, 7}, {1, 40, 80}, {80, 70, 80}, {5, 70, 60}, {40, 4, 50}, {70, 60, 70}};
+    static float x[LEN], y2[LEN], y3[LEN];
+    int only = argc > 2 ? atoi(argv[2]) : -1;
     static const int SET[4] = {16, 56, 96, 127};
     int i, vt, fails = 0;
     float bpm_beat = (float)beat_samples();
@@ -223,14 +255,17 @@ int main(int argc, char **argv)
         float hat = hp < SR * 3 / 100 ? ((float)rand() / RAND_MAX - 0.5f) * expf(-(float)hp / (SR * 0.008f)) * 0.5f : 0.0f;
         sig[1][i] = 0.7f * k + hat;
         sig[2][i] = 0.35f * sinf(6.2831853f * 220.0f * (float)i / SR);
+        noise[i] = ((float)rand() / RAND_MAX - 0.5f) * 0.5f;
     }
     for (vt = 0; vt < VP_N; vt++) {
         float best = 1e9f;
         int bty = 0, ba = 0, bb = 0, ty, a, b, s;
-        const param_desc_t *d0 = &VP_DESC[vt][0], *d1 = &VP_DESC[vt][1], *d2 = &VP_DESC[vt][2];
+        const int16_t *T = TS[vt];
         static float vo[3][LEN];
+        if (only >= 0 && vt != only)
+            continue;
         for (s = 0; s < 3; s++)
-            run_vp(vt, d0->def, d1->def, d2->def, sig[s], vo[s]);
+            run_vp(vt, T[0], T[1], T[2], sig[s], vo[s]);
         for (ty = 1; ty < IT_N; ty++) {
             if (ty == IT_INFECT)
                 continue;
@@ -272,20 +307,182 @@ int main(int argc, char **argv)
                 break;
             }
             case VP_GRIND: {
-                static float x[LEN];
                 float tail, held;
                 memcpy(x, sig[0], sizeof x);
                 for (i = SR * 2; i < LEN; i++)
                     x[i] = 0.0f;
-                run_vp(vt, d0->def, d1->def, 127, x, out);
+                run_vp(vt, T[0], T[1], 127, x, out);
                 held = rms(out, SR, SR * 2);
                 tail = rms(out, SR * 2 + SR * 6 / 10, LEN);
                 own = held > 0.05f && tail < held * 0.001f;
                 snprintf(why, sizeof why, "level %.3f, 0.6 s after the sound %.6f", held, tail);
                 break;
             }
+            case VP_ACID: {                       /* a struck chord: brighter at the strike than in its tail, far more than dry */
+                float r0, r1;
+                for (i = 0; i < LEN; i++)
+                    x[i] = sig[0][i] * expf(-(float)(i % (SR / 2)) / SR * 8.0f);
+                run_vp(vt, T[0], T[1], T[2], x, out);
+                {
+                    double e[2][2] = {{1e-12, 1e-12}, {1e-12, 1e-12}}, tw[2][2] = {{1e-12, 1e-12}, {1e-12, 1e-12}};
+                    int k;
+                    onepole(out, y2, 900.0f, 1), onepole(x, y3, 900.0f, 1);
+                    for (k = 0; k < 3; k++) {         /* (four poles: what is under it really gone) */
+                        static float t2[LEN];
+                        onepole(y2, t2, 900.0f, 1), memcpy(y2, t2, sizeof t2);
+                        onepole(y3, t2, 900.0f, 1), memcpy(y3, t2, sizeof t2);
+                    }
+                    for (k = SR / 2; k < LEN; k++) {
+                        int ph = k % (SR / 2), w = ph < SR / 20 ? 0 : ph > SR / 4 ? 1 : -1;
+                        if (w < 0)
+                            continue;
+                        e[w][0] += (double)y2[k] * y2[k], e[w][1] += (double)y3[k] * y3[k];
+                        tw[w][0] += (double)out[k] * out[k], tw[w][1] += (double)x[k] * x[k];
+                    }
+                    r1 = (float)((e[0][0] / tw[0][0]) / (e[1][0] / tw[1][0]));
+                    r0 = (float)((e[0][1] / tw[0][1]) / (e[1][1] / tw[1][1]));
+                }
+                own = r1 > r0 * 2.0f;
+                snprintf(why, sizeof why, "highs at the strike against the tail: dry x%.1f, ACID x%.1f", r0, r1);
+                break;
+            }
+            case VP_VOWEL: {                      /* noise through A, then through I: the band of I's F2 */
+                float a0, a1;
+                run_vp(vt, 0, 0, 90, noise, out), a0 = band(out, 2100.0f, 2450.0f) - band(out, 700.0f, 900.0f);
+                run_vp(vt, 64, 0, 90, noise, out), a1 = band(out, 2100.0f, 2450.0f) - band(out, 700.0f, 900.0f);
+                own = a1 - a0 > 12.0f;
+                snprintf(why, sizeof why, "2.2 kHz against 800 Hz: A %+.1f dB, I %+.1f dB", a0, a1);
+                break;
+            }
+            case VP_TREM: {                       /* the lows and the highs of noise: their levels by turns */
+                static float el[LEN / 441], eh[LEN / 441];
+                int f, k;
+                run_vp(vt, T[0], T[1], T[2], noise, out);
+                onepole(out, y2, 300.0f, 0), onepole(out, y3, 3000.0f, 1);
+                for (f = 0; f < LEN / 441; f++) {
+                    double a = 0, b = 0;
+                    for (k = 0; k < 441; k++)
+                        a += (double)y2[f * 441 + k] * y2[f * 441 + k], b += (double)y3[f * 441 + k] * y3[f * 441 + k];
+                    el[f] = (float)sqrt(a), eh[f] = (float)sqrt(b);
+                }
+                {
+                    float ml = 0, mh = 0, c;
+                    for (f = 50; f < LEN / 441; f++)
+                        ml += el[f], mh += eh[f];
+                    ml /= (float)(LEN / 441 - 50), mh /= (float)(LEN / 441 - 50);
+                    for (f = 50; f < LEN / 441; f++)
+                        el[f] -= ml, eh[f] -= mh;
+                    c = corr(el + 50, eh + 50, LEN / 441 - 50);
+                    own = c < -0.5f;
+                    snprintf(why, sizeof why, "the lows' and the highs' levels correlate %.2f", c);
+                }
+                break;
+            }
+            case VP_EQ: {
+                float l, m, h;
+                run_vp(vt, T[0], T[1], T[2], noise, out);
+                l = band(out, 30.0f, 80.0f) - band(noise, 30.0f, 80.0f);
+                m = band(out, 1000.0f, 1400.0f) - band(noise, 1000.0f, 1400.0f);
+                h = band(out, 9000.0f, 14000.0f) - band(noise, 9000.0f, 14000.0f);
+                own = l > 6.0f && m < -6.0f && h > 4.0f;
+                snprintf(why, sizeof why, "noise: 50 Hz %+.1f dB, 1.2 kHz %+.1f dB, 11 kHz %+.1f dB", l, m, h);
+                break;
+            }
+            case VP_ROTOR: {                      /* a 2 kHz sine: the horn's turning, heard at about 6.7 Hz */
+                static float e[LEN / 441];
+                double best = 0, tot = 1e-20;
+                int f, k, bf = 0;
+                for (i = 0; i < LEN; i++)
+                    x[i] = 0.3f * sinf(6.2831853f * 2000.0f * (float)i / SR);
+                run_vp(vt, 1, T[1], T[2], x, out);
+                for (f = 0; f < LEN / 441; f++) {
+                    double a = 0;
+                    for (k = 0; k < 441; k++)
+                        a += (double)out[f * 441 + k] * out[f * 441 + k];
+                    e[f] = (float)sqrt(a);
+                }
+                for (k = 2; k < 25; k++) {           /* (the levels' spectrum, 1 .. 12 Hz, over 2 .. 4 s) */
+                    double re = 0, im = 0;
+                    for (f = 200; f < LEN / 441; f++)
+                        re += e[f] * cos(6.2831853 * k * 0.5 * f / 100.0), im += e[f] * sin(6.2831853 * k * 0.5 * f / 100.0);
+                    tot += re * re + im * im;
+                    if (re * re + im * im > best)
+                        best = re * re + im * im, bf = k;
+                }
+                own = bf * 0.5f > 5.5f && bf * 0.5f < 7.5f && best / tot > 0.4;
+                snprintf(why, sizeof why, "its level turns at %.1f Hz (%.0f %% of the movement)", bf * 0.5f, best / tot * 100.0);
+                break;
+            }
+            case VP_SPRING: {                     /* a click: its lows come back later than its highs */
+                double tl = 0, wl = 1e-20, th = 0, wh = 1e-20;
+                int k;
+                memset(x, 0, sizeof x);
+                x[SR] = 0.9f;
+                run_vp(vt, T[0], T[1], T[2], x, out);
+                onepole(out, y2, 400.0f, 0), onepole(out, y3, 2500.0f, 1);
+                for (k = SR; k < SR + SR * 6 / 100; k++) {   /* (the first trip round the spring) */
+                    tl += (double)(k - SR) * y2[k] * y2[k], wl += (double)y2[k] * y2[k];
+                    th += (double)(k - SR) * y3[k] * y3[k], wh += (double)y3[k] * y3[k];
+                }
+                tl /= wl, th /= wh;
+                own = (tl - th) / SR * 1000.0 > 3.0;
+                snprintf(why, sizeof why, "a click: the lows %.1f ms, the highs %.1f ms", tl / SR * 1000.0, th / SR * 1000.0);
+                break;
+            }
+            case VP_LOSS: {                       /* a steady sine: of its echo's packets, some lost */
+                int k, P = SR * 3 / 100, np = 0, lost = 0;
+                run_vp(vt, T[0], T[1], 0, sig[2], out);
+                for (k = (SR / P + 1) * P; k + P <= LEN; k += P) {   /* (on the packets' own grid) */
+                    double e = 0;
+                    int j;
+                    for (j = k; j < k + P; j++)
+                        e += (double)(out[j] - sig[2][j]) * (out[j] - sig[2][j]);
+                    np++, lost += sqrt(e / P) < 0.35 * 0.707 * 0.3;
+                }
+                own = lost * 100 > np * 15 && lost < np * 9 / 10;
+                snprintf(why, sizeof why, "of %d packets of the echo %d lost", np, lost);
+                break;
+            }
+            case VP_STUTR: {                      /* the kicks: each one's start comes again after it */
+                float c0 = 0.0f, c1 = 0.0f;
+                int L = (int)((0.015f + T[0] / 127.0f * 0.135f) * SR), k, n = 0;
+                for (k = SR; k + 3 * L < LEN; k += SR / 2, n++) {
+                    float best1 = -1.0f, best0 = -1.0f, c;
+                    int o;
+                    for (o = 0; o < 400; o += 4) {
+                        c = corr(out + k + o, out + k + o + L, L);
+                        best1 = c > best1 ? c : best1;
+                        c = corr(sig[1] + k + o, sig[1] + k + o + L, L);
+                        best0 = c > best0 ? c : best0;
+                    }
+                    if (!n)
+                        run_vp(vt, T[0], T[1], T[2], sig[1], out), best1 = -1.0f;
+                    c1 += best1, c0 += best0;
+                }
+                run_vp(vt, T[0], T[1], T[2], sig[1], out);
+                c1 = 0.0f, n = 0;
+                for (k = SR; k + 3 * L < LEN; k += SR / 2, n++) {
+                    float best1 = -1.0f, c;
+                    int o;
+                    for (o = 0; o < 400; o += 4) {
+                        c = corr(out + k + o, out + k + o + L, L);
+                        best1 = c > best1 ? c : best1;
+                    }
+                    c1 += best1;
+                }
+                c1 /= (float)n, c0 /= (float)n;
+                own = c1 > 0.8f && c1 > c0 + 0.2f;
+                snprintf(why, sizeof why, "a kick's start against what follows it: dry %.2f, STUTR %.2f", c0, c1);
+                break;
+            }
+            case VP_AMP: {                        /* a cabinet: no air left */
+                float a0 = band(sig[0], 8000.0f, 16000.0f) - band(sig[0], 100.0f, 4000.0f);
+                float a1 = band(vo[0], 8000.0f, 16000.0f) - band(vo[0], 100.0f, 4000.0f);
+                own = a1 < a0 - 6.0f && a1 < -30.0f;
+                snprintf(why, sizeof why, "air over 8 kHz: dry %+.1f dB, AMP %+.1f dB", a0, a1);
+                break;
+            }
             default: {
-                static float x[LEN];
                 double e440 = 0, e220 = 0;
                 int at = (int)(bpm_beat * 0.5f), n0 = SR, k;
                 memset(x, 0, sizeof x);
@@ -309,9 +506,11 @@ int main(int argc, char **argv)
                 break;
             }
             }
-            float lv = 20.0f * log10f(rms(vo[0], SR / 2, LEN) / rms(sig[0], SR / 2, LEN));
+            float lv;
+            run_vp(vt, VP_DESC[vt][0].def, VP_DESC[vt][1].def, VP_DESC[vt][2].def, sig[0], out);   /* (as it starts) */
+            lv = 20.0f * log10f(rms(out, SR / 2, LEN) / rms(sig[0], SR / 2, LEN));
             int lok = lv > -6.0f && lv < 3.0f;      /* (never much louder than what goes in) */
-            printf("%-6s nearest old: %-6s (A %3d B %3d) %.1f dB apart %s; %s %s; level %+.1f dB %s\n", NM[vt],
+            printf("%-6s nearest old: %-6s (A %3d B %3d) %.1f dB apart %s; %s %s; level %+.1f dB %s\n", kx_ptname(IT_N + vt),
                    N_ITYPE[bty], ba, bb, best, ok ? "ok" : "TOO CLOSE", why, own ? "ok" : "FAIL", lv, lok ? "ok" : "FAIL");
             fails += !ok + !own + !lok;
         }

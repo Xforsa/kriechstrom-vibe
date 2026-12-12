@@ -6,7 +6,8 @@
  *   the input    three pedals (a guitar's board: MUFF, SMASH, DAMG ..), before its level and sends
  *   the master   two pedals on the four tracks' and the input's mix, before the shared effects and the master's chain
  * Every pedal is one of KRIECHSTROM's thirteen (fx.c IT_*: SOFT HARD FOLD FUZZ CRUSH PHASR FLANG CHOR MUFF BASS SMASH DAMG
- * INFCT), run by the core's own code (ins_drive, ins_swept, ins_wreck, ins_damage, ins_infect) with a state of its own.
+ * INFCT), run by the core's own code (ins_drive, ins_swept, ins_wreck, ins_damage, ins_infect) with a state of its own,
+ * or, on the places the FM-1's project does not hold, one of the VIBE's five (kx_vped.h).
  * The core's hooks: fx.c KRST_EXT_PEDALS (after a track's INSERT) and KRST_EXT_BEGIN (INFCT's sources). The extra
  * pedals are not in the FM-1's project: they are kept in pedals.kxs, beside it. All of it in the audio flow. */
 
@@ -65,6 +66,25 @@ static float kx_ped_meter(const int32_t *b, uint32_t n)
     return (float)pk / 32768.0f;
 }
 
+/* a place's pedal: the core's (its type, or OFF while one of ours plays, so the core's fades out) and ours */
+static void kx_ped_one(track_t *t, ins_t *cs, kx_vp_t *vs, const int16_t *v, int32_t *b, uint32_t n)
+{
+    int16_t cv[PD_N];
+    memcpy(cv, v, sizeof cv);
+    if (cv[PD_TYPE] >= IT_N)
+        cv[PD_TYPE] = 0;
+    if (cv[PD_TYPE] || cs->w) {
+        kx_ped_load(t, cv);
+        kx_insert_s(t, cs, b, n);
+    }
+    if (v[PD_TYPE] >= IT_N || vs->w > 0.0f)
+        kx_vp_run(vs, v, b, n);
+}
+static int kx_ped_idle(const int16_t *v, const ins_t *cs, const kx_vp_t *vs)
+{
+    return !v[PD_TYPE] && !cs->w && vs->w <= 0.0f;
+}
+
 /* fx.c KRST_EXT_PEDALS: a track's two more pedals, after its INSERT */
 static void kx_ped_track(track_t *t, int32_t *b, uint32_t n)
 {
@@ -74,12 +94,12 @@ static void kx_ped_track(track_t *t, int32_t *b, uint32_t n)
     keep[0] = t->p[P_ITYPE], keep[1] = t->p[P_IA], keep[2] = t->p[P_IB], keep[3] = t->p[P_IC], keep[4] = t->p[P_IMIX];
     kx_ped_lvl[k][0] = keep[0] && keep[4] ? kx_ped_meter(b, n) : 0.0f;
     for (j = 1; j < PED_SLOTS; j++) {
-        if (!kx_ped[k][j][PD_TYPE] && !kx_ins_t[k][j].w) {
+        kx_vp_t *vs = &kx_vp[k * 2u + j - 1u];
+        if (kx_ped_idle(kx_ped[k][j], &kx_ins_t[k][j], vs)) {
             kx_ped_lvl[k][j] = 0.0f;
             continue;
         }
-        kx_ped_load(t, kx_ped[k][j]);
-        kx_insert_s(t, &kx_ins_t[k][j], b, n);
+        kx_ped_one(t, &kx_ins_t[k][j], vs, kx_ped[k][j], b, n);
         kx_ped_lvl[k][j] = kx_ped_meter(b, n);
     }
     kx_ped_load(t, keep);
@@ -101,13 +121,13 @@ static void kx_ped_input(int32_t *l, int32_t *r, uint32_t n)
 {
     uint32_t j;
     for (j = 0; j < PED_SLOTS; j++) {
-        if (!kx_ped[PO_IN][j][PD_TYPE] && !kx_ins_in[j][0].w) {
+        kx_vp_t *vl = &kx_vp[8u + j * 2u], *vr = vl + 1;
+        if (kx_ped_idle(kx_ped[PO_IN][j], &kx_ins_in[j][0], vl)) {
             kx_ped_lvl[PO_IN][j] = 0.0f;
             continue;
         }
-        kx_ped_load(&kx_ped_trk, kx_ped[PO_IN][j]);
-        kx_insert_s(&kx_ped_trk, &kx_ins_in[j][0], l, n);
-        kx_insert_s(&kx_ped_trk, &kx_ins_in[j][1], r, n);
+        kx_ped_one(&kx_ped_trk, &kx_ins_in[j][0], vl, kx_ped[PO_IN][j], l, n);
+        kx_ped_one(&kx_ped_trk, &kx_ins_in[j][1], vr, kx_ped[PO_IN][j], r, n);
         kx_ped_lvl[PO_IN][j] = kx_ped_meter(l, n);
     }
 }
@@ -117,13 +137,13 @@ static void kx_ped_master(uint32_t n)
 {
     uint32_t j;
     for (j = 0; j < 2u; j++) {
-        if (!kx_ped[PO_MASTER][j][PD_TYPE] && !kx_ins_m[j][0].w) {
+        kx_vp_t *vl = &kx_vp[14u + j * 2u], *vr = vl + 1;
+        if (kx_ped_idle(kx_ped[PO_MASTER][j], &kx_ins_m[j][0], vl)) {
             kx_ped_lvl[PO_MASTER][j] = 0.0f;
             continue;
         }
-        kx_ped_load(&kx_ped_trk, kx_ped[PO_MASTER][j]);
-        kx_insert_s(&kx_ped_trk, &kx_ins_m[j][0], mix_l, n);
-        kx_insert_s(&kx_ped_trk, &kx_ins_m[j][1], mix_r, n);
+        kx_ped_one(&kx_ped_trk, &kx_ins_m[j][0], vl, kx_ped[PO_MASTER][j], mix_l, n);
+        kx_ped_one(&kx_ped_trk, &kx_ins_m[j][1], vr, kx_ped[PO_MASTER][j], mix_r, n);
         kx_ped_lvl[PO_MASTER][j] = kx_ped_meter(mix_l, n);
     }
 }
@@ -152,7 +172,8 @@ static void kx_ped_set(uint32_t o, uint32_t j, const int16_t *v)
         memcpy(kx_ped[o][j], v, sizeof kx_ped[o][j]);
 }
 
-/* a field turned (the audio flow, KXC_PED): TYPE steps through the thirteen (a new type: its own defaults) */
+/* a field turned (the audio flow, KXC_PED): TYPE steps through the thirteen, and on the places the project does not hold
+ * through the VIBE's five after them (a new type: its own defaults) */
 static void kx_ped_turn(uint32_t o, uint32_t j, uint32_t f, int32_t d)
 {
     int16_t v[PD_N];
@@ -160,17 +181,17 @@ static void kx_ped_turn(uint32_t o, uint32_t j, uint32_t f, int32_t d)
         return;
     kx_ped_get(o, j, v);
     if (f == PD_TYPE) {
-        int32_t ty = clamp(v[0] + (d > 0 ? 1 : -1), 0, IT_N - 1), k;
+        int32_t top = o < NTRK && j == 0u ? IT_N - 1 : KX_PT_N - 1, ty = clamp(v[0] + (d > 0 ? 1 : -1), 0, top), k;
         if (ty == v[0])
             return;
         if (!v[0] || ty)
             for (k = 0; k < 3; k++)
-                v[1 + k] = ins_desc(ty, (uint32_t)k)->def;
+                v[1 + k] = kx_pdesc(ty, (uint32_t)k)->def;
         if (!v[0])
             v[PD_MIX] = 127;
         v[0] = (int16_t)ty;
     } else {
-        const param_desc_t *dd = f == PD_MIX ? &TP[P_IMIX] : ins_desc(v[0], f - 1u);
+        const param_desc_t *dd = f == PD_MIX ? &TP[P_IMIX] : kx_pdesc(v[0], f - 1u);
         v[f] = (int16_t)param_turn(dd, v[f], d);
     }
     kx_ped_set(o, j, v);
@@ -201,11 +222,12 @@ static void kx_ped_boot(void)
     static uint8_t b[4 + sizeof kx_ped];
     int n = vibe_store_read("pedals.kxs", b, (int)sizeof b);
     uint32_t o, j, f;
+    kx_vp_boot();
     if (n == (int)sizeof b && b[0] == 'K' && b[1] == 'X' && b[2] == 'P' && b[3] == '1') {
         memcpy(kx_ped, b + 4, sizeof kx_ped);
         for (o = 0; o < PO_N; o++)
             for (j = 0; j < PED_SLOTS; j++) {
-                kx_ped[o][j][PD_TYPE] = (int16_t)clamp(kx_ped[o][j][PD_TYPE], 0, IT_N - 1);
+                kx_ped[o][j][PD_TYPE] = (int16_t)clamp(kx_ped[o][j][PD_TYPE], 0, KX_PT_N - 1);
                 for (f = 1; f < PD_N; f++)
                     kx_ped[o][j][f] = (int16_t)clamp(kx_ped[o][j][f], -64, 127);
             }

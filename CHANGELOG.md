@@ -5,6 +5,16 @@ All notable changes to KRIECHSTROM for VIBE FM. The format follows
 
 ## [Unreleased]
 
+## [0.5.22] - 2026-12-12
+
+On KRIECHSTROM 0.5.2 for the FM-1.
+
+### Added
+- five pedals of the VIBE's own, on every pedal but a track's first: SNAP (a transient shaper), ROT (a halo of
+  sidebands round the note), SHIFT (a frequency shifter in a delay's loop, spiralling up or down), GRIND (two drives
+  with a resonant peak, a feedback that howls only while there is sound), GRAIN (a grain delay, an octave up)
+- each its own box and screen; a test that measures each against the thirteen and fails if one sounds as an old one
+
 ## [0.5.21] - 2026-11-24
 
 On KRIECHSTROM 0.5.2 for the FM-1.

@@ -247,6 +247,12 @@ static float te_shape(int ty, float s, float t, float d, float u)
     case 10: return 0.75f * vd_sin(u * 1.0f + t * 0.3f) + 0.25f * s;                                                 /* BASS */
     case 11: return s * (0.35f + 0.65f * (1.0f - d)) + (s < 0 ? -0.35f : 0.35f) * d;                                 /* SMASH */
     case 12: return te_rnd((uint32_t)(u * 12.0f) + (uint32_t)(t * 6.0f)) < d * 0.5f ? 0.0f : s;                       /* DAMG */
+    case 14: { float e = te_wrap(u * 3.0f - t * 0.5f), k = (1.0f - e) * (1.0f - e) * (1.0f - e);                   /* SNAP */
+               return s * (0.15f + k * (0.6f + 0.8f * d)); }
+    case 15: return s * 0.8f + (te_rnd((uint32_t)(u * 600.0f) + (uint32_t)(t * 40.0f)) - 0.5f) * 0.5f * (0.3f + d);   /* ROT */
+    case 16: return vd_sin(u * (2.0f + d) + t * 0.6f) * 0.8f;                                                         /* SHIFT */
+    case 17: { float k = s * (1.0f + 4.0f * d); return (k > 0 ? k / (1.0f + k) : k * 0.4f / (1.0f - k * 0.4f) * 1.4f) * 1.3f; }   /* GRIND */
+    case 18: return te_rnd((uint32_t)(u * 40.0f) + (uint32_t)(t * 8.0f) * 97u) < 0.5f ? vd_sin(u * 4.0f + t) * 0.8f : 0.0f;   /* GRAIN */
     default: return s * (0.3f + 0.7f * vd_absf(vd_sin(t * 2.0f)));                                                  /* INFCT */
     }
 }

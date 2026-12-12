@@ -683,8 +683,9 @@ static void kx_draw_user(int x, int y, int w, int h)
  * lit by what it does, the footswitch), patch cables between them with the signal running along */
 /* the pedals: flat graphite boxes, a stripe of the type's colour, three knobs with their names, a black window where
  * the pedal shows what it does to a wave (kx_te.h), its name, the footswitch and the LED */
-static const uint32_t PED_RGB[IT_N] = {0x26262A, 0xE08A3A, 0xE0402A, 0xE8C040, 0xA060D0, 0x60C050, 0x40B8C8, 0x5A8AE8,
-                                       0x50D0A0, 0xB8B850, 0xC07A40, 0xA8A8B0, 0xFF3A20, 0xE050A0};
+static const uint32_t PED_RGB[KX_PT_N] = {0x26262A, 0xE08A3A, 0xE0402A, 0xE8C040, 0xA060D0, 0x60C050, 0x40B8C8, 0x5A8AE8,
+                                          0x50D0A0, 0xB8B850, 0xC07A40, 0xA8A8B0, 0xFF3A20, 0xE050A0,
+                                          0xFF4A36, 0x9AB050, 0x6A9AFF, 0xFF8A30, 0xE0D0A0};   /* (the VIBE's five) */
 static void kx_knob(float cx, float cy, float r, float pos, uint32_t ink)
 {
     float a = 0.375f - pos * 0.75f, dx = vd_sin(a + 0.25f), dy = -vd_sin(a);   /* (270 degrees, as a real one) */
@@ -697,7 +698,7 @@ static void kx_knob(float cx, float cy, float r, float pos, uint32_t ink)
  * manner (flat colour, white print, numbered) worn as a NIN stage wears its gear. The controls: what each one is. */
 enum { PK_FLAT, PK_CHICKEN, PK_FADER, PK_SQUARE, PK_DIAL, PK_CREAM, PK_HFADER, PK_BIG };
 typedef struct { uint32_t body, ink; uint8_t knob, shape; } ped_face;   /* shape: 0 box, 1 wedge, 2 notched, 3 pill */
-static const ped_face PED_FACE[IT_N] = {
+static const ped_face PED_FACE[KX_PT_N] = {
     {0x111113, 0xF0F0EC, PK_FLAT, 0},
     {0xE6E2D8, 0x16161A, PK_FLAT, 3},             /* SOFT  white, the four colours */
     {0x4A2414, 0xF0E6DC, PK_CHICKEN, 0},          /* HARD  a rusted slab, chicken heads, rivets */
@@ -711,7 +712,12 @@ static const ped_face PED_FACE[IT_N] = {
     {0x0C0C0E, 0xE8C060, PK_FLAT, 0},             /* BASS  black and brass, a needle */
     {0x6A6C70, 0xF0F0EC, PK_CHICKEN, 2},          /* SMASH dented steel, a red stomp */
     {0x1A1612, 0xF0F0EC, PK_SQUARE, 0},           /* DAMG  a board burnt, cracked, a wire hanging */
-    {0x101A10, 0xB8FF60, PK_DIAL, 3}};            /* INFCT a tube of something green, bubbling */
+    {0x101A10, 0xB8FF60, PK_DIAL, 3},             /* INFCT a tube of something green, bubbling */
+    {0x8A1C14, 0xF4ECE4, PK_CHICKEN, 0},          /* SNAP  signal red, a steel bar that jumps */
+    {0x24261A, 0xD8D0A0, PK_FLAT, 2},             /* ROT   damp and mouldy, a stain running */
+    {0x0E1428, 0x9AC8FF, PK_DIAL, 3},             /* SHIFT night blue, a spiral turning */
+    {0x3A3A3E, 0xF0F0EC, PK_SQUARE, 0},           /* GRIND raw steel, scored, a wheel throwing sparks */
+    {0xCFC6B0, 0x161616, PK_FLAT, 1}};            /* GRAIN sand, an hourglass */
 static uint32_t ped_h;
 static uint32_t ped_rnd(void) { ped_h = ped_h * 1664525u + 1013904223u; return ped_h >> 8; }
 static int ped_rn(int n) { return (int)(ped_rnd() % (uint32_t)(n > 0 ? n : 1)); }
@@ -860,6 +866,29 @@ static void ped_body(int ty, int x, int y, int w, int h, const ped_face *F, uint
         vg_round(x + 3, y + 46, w - 6, 32, 10, 0x2A4A1A);
         break;
     }
+    case 15:                                      /* ROT: mould */
+        for (i = 0; i < 70; i++)
+            vg_circle((float)(x + 4 + ped_rn(w - 8)), (float)(y + 4 + ped_rn(h - 8)), 1.0f + (float)ped_rn(4),
+                      (ped_rnd() % 3u) == 0u ? 0x4A5A2A : (ped_rnd() & 1u) ? 0x30361E : 0x1A1C10);
+        break;
+    case 16:                                      /* SHIFT: rings drawn on it, faint */
+        for (i = 0; i < 9; i++)
+            vg_rect(x + 2, y + 6 + i * 4, w - 4, 1, 0x141C36);
+        break;
+    case 17:                                      /* GRIND: scored, diagonal */
+        for (i = 0; i < 40; i++) {
+            int x0 = x + 2 + ped_rn(w - 30), y0 = y + 4 + ped_rn(h - 8);
+            vg_line((float)x0, (float)y0, (float)(x0 + 14 + ped_rn(14)), (float)(y0 - 6 - ped_rn(5)), 1.0f,
+                    (ped_rnd() & 1u) ? 0x4E4E54 : 0x2C2C30);
+        }
+        break;
+    case 18:                                      /* GRAIN: sand */
+        for (i = 0; i < 160; i++)
+            vg_rect(x + 2 + ped_rn(w - 4), y + 2 + ped_rn(h - 4), 1, 1, (ped_rnd() & 1u) ? 0xB8AE96 : 0xE2DAC6);
+        break;
+    case 14:                                      /* SNAP: two bolts and a warning edge */
+        vg_rect(x, y, w, 3, 0xF4ECE4);
+        break;
     case 1:                                       /* white: a grid of dots, a speaker */
         for (i = 0; i < 12; i++)
             vg_circle((float)(x + w - 52 + (i % 4) * 4), (float)(y + h - 20 + (i / 4) * 4), 1.0f, 0xA8A49A);
@@ -903,6 +932,47 @@ static void ped_mark(int ty, int x, int y, int w, int h, float lvl, const ped_fa
         vg_line((float)(x + w - 6), (float)(y + 10), (float)(x + w + 4), (float)(y + 22 + vd_sin(t) * 3.0f), 1.5f, 0xD02A1A);
         vg_line((float)(x + w + 4), (float)(y + 22 + vd_sin(t) * 3.0f), (float)(x + w + 1), (float)(y + 34), 1.5f, 0xD02A1A);
         break;
+    case 14: {                                    /* SNAP: a steel bar that jumps with each hit */
+        int by = y + h - 30 - (int)(vd_minf(lvl, 1.0f) * 8.0f);
+        vg_rect(x + 8, by, 34, 4, 0xC8C8CC);
+        vg_rect(x + 10, by + 4, 2, y + h - 26 - by, 0x6A6A70), vg_rect(x + 38, by + 4, 2, y + h - 26 - by, 0x6A6A70);
+        break;
+    }
+    case 15: {                                    /* ROT: a stain running down from the screen */
+        float dl = 8.0f + 6.0f * te_wrap(t * 0.07f);
+        vg_line((float)(x + 30), (float)(y + 76), (float)(x + 30), (float)(y + 76) + dl, 2.0f, 0x5A6A2A);
+        vg_circle((float)(x + 30), (float)(y + 77) + dl, 2.2f, 0x5A6A2A);
+        break;
+    }
+    case 16: {                                    /* SHIFT: a spiral turning, faster as it works */
+        float cx = (float)(x + w - 52), cy = (float)(y + h - 14), a0 = t * (0.1f + 0.4f * lvl);
+        float px = cx, py = cy;
+        for (i = 1; i < 30; i++) {
+            float a = a0 + (float)i * 0.07f, r = (float)i * 0.32f, nx = cx + vd_sin(a) * r, ny = cy + vd_sin(a + 0.25f) * r;
+            vg_line(px, py, nx, ny, 1.2f, 0x6A9AFF);
+            px = nx, py = ny;
+        }
+        break;
+    }
+    case 17: {                                    /* GRIND: a wheel, sparks off it while it grinds */
+        float cx = (float)(x + w - 52), cy = (float)(y + h - 14), a = t * 2.0f;
+        vg_circle(cx, cy, 9.0f, 0x1A1A1C);
+        vg_circle(cx, cy, 7.0f, 0x6A6A70);
+        vg_line(cx - vd_sin(a) * 6.0f, cy - vd_sin(a + 0.25f) * 6.0f, cx + vd_sin(a) * 6.0f, cy + vd_sin(a + 0.25f) * 6.0f, 1.2f, 0x2A2A2E);
+        for (i = 0; lvl > 0.05f && i < 6; i++) {
+            float u = te_wrap(t * 1.7f + (float)i * 0.17f), sx = cx - 8.0f - u * 22.0f, sy = cy - 4.0f - u * (6.0f + (float)i);
+            vg_rect((int)sx, (int)sy, 2, 1, vg_mix(0xFF8A30, 0x301008, u));
+        }
+        break;
+    }
+    case 18: {                                    /* GRAIN: an hourglass, its grains falling */
+        float cx = (float)(x + w - 52), cy = (float)(y + h - 14);
+        vg_tri(cx - 6.0f, cy - 9.0f, cx + 6.0f, cy - 9.0f, cx, cy, 0x6A604A);
+        vg_tri(cx - 6.0f, cy + 9.0f, cx + 6.0f, cy + 9.0f, cx, cy, 0x6A604A);
+        for (i = 0; i < 3; i++)
+            vg_rect((int)cx, (int)(cy + te_wrap(t * 0.8f + (float)i * 0.33f) * 7.0f), 1, 1, 0x161616);
+        break;
+    }
     case 13:                                      /* bubbles rising in the tube */
         for (i = 0; i < 5; i++) {
             float u = te_wrap(t * (0.3f + 0.1f * (float)i) + (float)i * 0.21f);
@@ -940,6 +1010,11 @@ static void ped_screen(int ty, int x, int y, int w, int h, const int16_t *v, flo
     case 11: bg = 0x0A0A0A, ink = 0xE02414; break;                /* SMASH: the peaks flattened */
     case 12: bg = 0x050303, ink = 0xFF3020; break;                /* DAMG: torn */
     case 13: bg = 0x061006, ink = 0x90E050; break;                /* INFCT: something green */
+    case 14: bg = 0x0C0302, ink = 0xFF5040; break;                /* SNAP: the hits, red spikes */
+    case 15: bg = 0x0A0C06, ink = 0xB8C878; break;                /* ROT: a note and the rot round it */
+    case 16: bg = 0x040818, ink = 0x8AB4FF; break;                /* SHIFT: stripes climbing */
+    case 17: bg = 0x100202, ink = 0xFFE8C8; break;                /* GRIND: white hot, a red glow */
+    case 18: bg = 0x16120A, ink = 0xF0E0B0; break;                /* GRAIN: grains */
     default: break;
     }
     if (!on)
@@ -1040,6 +1115,51 @@ static void ped_screen(int ty, int x, int y, int w, int h, const int16_t *v, flo
         }
         break;
     }
+    case 14: {                                    /* spikes from the middle */
+        int xx;
+        for (xx = 0; xx < w; xx += 3) {
+            int k = xx * n / w;
+            vg_line((float)(x + xx), (float)cy, (float)(x + xx), (float)vy[k], 1.6f, ink);
+        }
+        break;
+    }
+    case 15:                                      /* the line, and hairs of rot round it */
+        for (i = 1; i <= n; i++) {
+            int nx = x + i * w / n;
+            uint32_t r = te_hash((uint32_t)i * 2654435761u + (uint32_t)(t * 14.0f));
+            vg_line((float)px, (float)py, (float)nx, (float)vy[i], 1.4f, ink);
+            if (on && (r & 3u) == 0u)
+                vg_rect(nx, vy[i] + (int)((r >> 8) % 9u) - 4, 1, 1, vg_mix(bg, ink, 0.6f));
+            px = nx, py = vy[i];
+        }
+        break;
+    case 16: {                                    /* stripes climbing (or falling, as it shifts), the trace over them */
+        float sh = (float)clamp(v[1], -64, 63) / 64.0f, o = te_wrap(t * 0.4f * (sh < 0 ? -1.0f : 1.0f));
+        int xx;
+        for (xx = -h; xx < w; xx += 10) {
+            int x0 = x + xx + (int)(o * 10.0f);
+            vg_line((float)vd_maxf((float)x, (float)x0), (float)(y + h - 1) - vd_maxf(0.0f, (float)(x - x0)),
+                    (float)vd_minf((float)(x + w), (float)(x0 + h)), (float)y + vd_maxf(0.0f, (float)(x0 + h - x - w)),
+                    1.0f, dim);
+        }
+        for (i = 1; i <= n; i++) vg_line((float)px, (float)py, (float)(x + i * w / n), (float)vy[i], 1.8f, ink), px = x + i * w / n, py = vy[i];
+        break;
+    }
+    case 17:                                      /* glowing, thick */
+        for (i = 1; i <= n; i++) {
+            int nx = x + i * w / n;
+            vg_line((float)px, (float)py, (float)nx, (float)vy[i], 6.0f, 0x7A1408);
+            vg_line((float)px, (float)py, (float)nx, (float)vy[i], 2.4f, ink);
+            px = nx, py = vy[i];
+        }
+        break;
+    case 18:                                      /* grains: dots where the wave is, scattered a little */
+        for (i = 0; i <= n; i += 2) {
+            uint32_t r = te_hash((uint32_t)i * 2246822519u + (uint32_t)(t * 6.0f));
+            if (vy[i] != cy)
+                vg_rect(x + i * w / n, vy[i] + (int)((r >> 10) % 5u) - 2, 2, 2, (r & 7u) ? ink : vg_mix(bg, ink, 0.4f));
+        }
+        break;
     case 13:                                      /* the source's hits, the track following, green */
         vg_circle((float)(x + 9), (float)cy, 6.0f + 3.0f * lv, C_RED);
         vg_circle((float)(x + 9), (float)cy, 3.0f, 0x000000);
@@ -1057,7 +1177,7 @@ static void ped_screen(int ty, int x, int y, int w, int h, const int16_t *v, flo
 }
 static void kx_pedal(int x, int y, int w, int h, const int16_t *v, int focus, float lvl, int num)
 {
-    int ty = clamp(v[0], 0, IT_N - 1), k;
+    int ty = clamp(v[0], 0, KX_PT_N - 1), k;
     uint32_t col = PED_RGB[ty];
     const ped_face *F = &PED_FACE[ty];
     static const uint32_t KC[3] = {0x3A78D8, 0x34B464, 0xE8E8E4};   /* (TE's knob colours, one each) */
@@ -1074,7 +1194,7 @@ static void kx_pedal(int x, int y, int w, int h, const int16_t *v, int focus, fl
     vg_round(x + 2, y + 3, w, h, 6, 0x000000);                      /* (its shadow) */
     ped_body(ty, x, y, w, h, F, col);
     for (k = 0; k < 3; k++) {                                       /* the controls, their names printed */
-        const param_desc_t *dd = ins_desc(ty, (uint32_t)k);
+        const param_desc_t *dd = kx_pdesc(ty, (uint32_t)k);
         float pos = dd->max > dd->min ? (float)(v[1 + k] - dd->min) / (float)(dd->max - dd->min) : 0.0f;
         float cx = (float)x + (float)w * (0.2f + 0.3f * (float)k), cy = (float)y + 32.0f;
         int kind = F->knob == PK_BIG ? (k ? PK_FLAT : PK_BIG) : F->knob;
@@ -1099,11 +1219,11 @@ static void kx_pedal(int x, int y, int w, int h, const int16_t *v, int focus, fl
     }
     ped_mark(ty, x, y, w, h, v[PD_MIX] ? lvl : 0.0f, F);
     if (ty == 9 || ty == 3) {                                       /* MUFF, FOLD: the name on masking tape */
-        int tw = vg_text_width(N_ITYPE[ty], VG_BOLD);
+        int tw = vg_text_width(kx_ptname(ty), VG_BOLD);
         vg_rect(x + 7, y + h - 22, tw + 10, 17, 0xD9CFA8);
-        vg_text(N_ITYPE[ty], x + 12, y + h - 21, VG_BOLD, 0x16161A, VG_LEFT);
+        vg_text(kx_ptname(ty), x + 12, y + h - 21, VG_BOLD, 0x16161A, VG_LEFT);
     } else
-        vg_text(N_ITYPE[ty], x + 8, y + h - 21, ty == 2 || ty == 11 ? VG_MED : VG_BOLD, F->ink, VG_LEFT);
+        vg_text(kx_ptname(ty), x + 8, y + h - 21, ty == 2 || ty == 11 ? VG_MED : VG_BOLD, F->ink, VG_LEFT);
     {                                                               /* the LED */
         float a = lvl > 1.0f ? 1.0f : lvl;
         int lx = x + w - 40, ly = y + h - 15;
@@ -1808,7 +1928,7 @@ static void kx_leds(void)
             int16_t v[PD_N] = {0};
             if (i < (uint32_t)kx_ped_slots(o))
                 kx_ped_get(o, i, v);
-            vibe_led_pad(4 + (int)i, v[0] ? PED_RGB[clamp(v[0], 0, IT_N - 1)] : C_WHITE,
+            vibe_led_pad(4 + (int)i, v[0] ? PED_RGB[clamp(v[0], 0, KX_PT_N - 1)] : C_WHITE,
                          i == 3u ? 0.3f : v[0] ? (v[PD_MIX] ? 1.0f : 0.08f) : 0.0f);
         } else
             vibe_led_pad(4 + (int)i, kx_shift ? C_WHITE : TRK_RGB[i], 0.25f);

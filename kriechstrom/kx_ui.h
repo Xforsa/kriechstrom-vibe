@@ -319,8 +319,8 @@ static void kx_card_of(int pg, uint32_t slot, kx_card *c)
                 c->pos = (float)v[PD_MIX] / 127.0f;
             } else {
                 c->label = "PEDAL";
-                str_cpy(c->val, N_ITYPE[clamp(v[0], 0, IT_N - 1)], sizeof c->val);
-                c->pos = (float)v[0] / (float)(IT_N - 1);
+                str_cpy(c->val, kx_ptname(v[0]), sizeof c->val);
+                c->pos = (float)v[0] / (float)(o < NTRK && j == 0u ? IT_N - 1 : KX_PT_N - 1);
                 un = "MIX: SHIFT";
             }
             c->unit = un;
@@ -330,7 +330,7 @@ static void kx_card_of(int pg, uint32_t slot, kx_card *c)
             c->on = 0;
             return;
         }
-        dd = ins_desc(v[0], slot - 1u);
+        dd = kx_pdesc(v[0], slot - 1u);
         c->label = dd->label;
         param_format(dd, v[slot], c->val, &un);
         c->unit = un;

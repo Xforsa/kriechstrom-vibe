@@ -15,6 +15,7 @@
 #include "kx_outs.h"
 #include "kx_punch.h"
 #include "kx_audio.h"
+#include "kx_vped.h"
 #include "kx_pedals.h"
 #include "kx_input.h"
 #include "kx_spine.h"

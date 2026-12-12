@@ -3,7 +3,7 @@
  * KRIECHSTROM for VIBE FM: its own punch-in effects, held on the pads (MENU > PAD FX gives them a pad, pads 9-16 at
  * first), worked on the whole mix after the core's master, in the audio flow. The FM-1's core is not touched: with none
  * held (and their tails gone) the mix passes as it was, bit for bit.
- * Each comes in at its own pace (PN_GROW, in beats: the press and the radio at once, the builds over two bars) and lets
+ * Each comes in at its own pace (KX_PN_GROW, in beats: the press and the radio at once, the builds over two bars) and lets
  * go in a sixteenth (BUILD at once: the drop).
  *   PRESS      a hydraulic press: the mix pumped on every quarter, as EBM pumps it; it comes in at once
  *   PISTON     a machine speeding up: the mix chopped by a piston, 1/4 then 1/8, 1/16, 1/32
@@ -15,7 +15,7 @@
  *   CORRODE    eaten away the longer it is held: the rate and the bits fall, crackle grows
  * kx_pn_lv says how far each is in, kx_pn_depth how far it has grown (the display reads both). */
 
-#define PN_N 8
+/* PN_N: 8, as the core's (perform.c) */
 enum { PN_PRESS, PN_PISTON, PN_BUILD, PN_TUNNEL, PN_SHREDDER, PN_BLACKOUT, PN_SHORTWAVE, PN_CORRODE };
 static const char *const PN_NAME[PN_N] = {"PRESS", "PISTON", "BUILD", "TUNNEL", "SHREDDER", "BLACKOUT", "SHORTWAVE", "CORRODE"};
 static const char *const PN_CELL[PN_N] = {"PRESS", "PISTN", "BUILD", "TUNNL", "SHRED", "BLACK", "RADIO", "RUST"};
@@ -24,9 +24,11 @@ static const char *const PN_WHAT[PN_N] = {
     "driven away into the dark", "the bar's 1/16s repeated, shuffled", "the power fails, it sinks into hum",
     "a shortwave radio, softly tuned off", "eaten away, the longer the worse"};
 
-#define KX_NFX (PF_NFX + PN_N)                    /* the pads' effects: the core's 18, then these 8 */
-static const char *kx_fx_cell(int fx) { return fx < PF_NFX ? PF_CELL[fx] : PN_CELL[(fx - PF_NFX) % PN_N]; }
-static const char *kx_fx_name(int fx) { return fx < PF_NFX ? PF_NAME[fx] : PN_NAME[(fx - PF_NFX) % PN_N]; }
+#define KX_PF_CORE PF_PRESS                       /* the core's own on the pads: Felucca's and Glitchbox's 18 (its PRESS ..
+                                                  * CORRODE, cut down to fit the FM-1, are not the VIBE's: these are) */
+#define KX_NFX (KX_PF_CORE + PN_N)                    /* the pads' effects: the core's 18, then these 8 */
+static const char *kx_fx_cell(int fx) { return fx < KX_PF_CORE ? PF_CELL[fx] : PN_CELL[(fx - KX_PF_CORE) % PN_N]; }
+static const char *kx_fx_name(int fx) { return fx < KX_PF_CORE ? PF_NAME[fx] : PN_NAME[(fx - KX_PF_CORE) % PN_N]; }
 
 static uint8_t kx_fx_on[KX_NFX];                  /* the effects held now, from the pads, the stage, the foot (control flow) */
 static uint64_t kx_fx_t0[KX_NFX];                 /* when each was pressed */
@@ -105,8 +107,8 @@ static float pn_room(float x)                     /* the dark room: one sample i
     }
     return y;
 }
-static const float PN_GROW[PN_N] = {0.15f, 8.0f, 8.0f, 4.0f, 8.0f, 8.0f, 0.5f, 8.0f};   /* (beats to all of it) */
-static float pn_ease(float x) { x = x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; return x * x * (3.0f - 2.0f * x); }
+static const float KX_PN_GROW[PN_N] = {0.15f, 8.0f, 8.0f, 4.0f, 8.0f, 8.0f, 0.5f, 8.0f};   /* (beats to all of it) */
+static float kx_pn_ease(float x) { x = x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; return x * x * (3.0f - 2.0f * x); }
 
 static void kx_punch_block(int32_t *o, uint32_t n)
 {
@@ -115,11 +117,11 @@ static void kx_punch_block(int32_t *o, uint32_t n)
     float up = (float)n / (0.02f * (float)FS), down = (float)n / (beat * 0.25f);   /* (in: 20 ms; out: a sixteenth) */
     for (k = 0; k < PN_N; k++) {
         int held = (kx_pn_held >> k) & 1u;
-        float gs = PN_GROW[k] * beat / (float)FS;   /* (that one's time to all of it, in s) */
+        float gs = KX_PN_GROW[k] * beat / (float)FS;   /* (that one's time to all of it, in s) */
         kx_pn_lv[k] += held ? vd_minf(up, 1.0f - kx_pn_lv[k]) : -vd_minf(k == PN_BUILD ? 1.0f : down, kx_pn_lv[k]);
         if (held)
             kx_pn_held_s[k] += dt;
-        kx_pn_depth[k] = pn_ease((PN_GROW[k] < 1.0f ? 0.0f : 0.12f) + (PN_GROW[k] < 1.0f ? 1.0f : 0.88f) * kx_pn_held_s[k] / (gs > 0.01f ? gs : 0.01f));
+        kx_pn_depth[k] = kx_pn_ease((KX_PN_GROW[k] < 1.0f ? 0.0f : 0.12f) + (KX_PN_GROW[k] < 1.0f ? 1.0f : 0.88f) * kx_pn_held_s[k] / (gs > 0.01f ? gs : 0.01f));
         if (kx_pn_lv[k] > 0.0f)
             active |= 1u << k;
     }

@@ -50,7 +50,8 @@ mark grows behind every page as the master wears the mix out.
   The pages slide, a value turned lights up, and the pages move with the sound: the spectrum, the envelope and the
   LFO where they are, the playhead's trail.
 - **SPINE (SEQ > SPINE):** names the key (by the notes, or as set) and walks a progression of up to eight chords; the
-  tracks that follow it move to each chord by their TRN, a step each 1, 2 or 4 bars; DICE writes a progression in the
+  tracks that follow it play their steps moved to each chord (and onto their scale), a step each 1, 2 or 4 bars; it is
+  the project's, as on the FM-1; DICE writes a progression in the
   MOOD, ENTER or pads 9-16 choose a step and DATA its chord, the keys move the followers live.
 - **The pads:** mute and DICE per track; pads 9-16 hold effects, at first eight of this firmware's own (PRESS, PISTON,
   BUILD, TUNNEL, SHREDDER, BLACKOUT, SHORTWAVE, CORRODE, each at its own pace and with its picture on the display and

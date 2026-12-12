@@ -201,9 +201,9 @@ static void kx_apply(const kx_cmd *k)
         break;
     }
     case KXC_PERF:
-        if (k->a >= PF_NFX)                       /* (the VIBE's own: kx_punch.h) */
-            kx_pn_set(k->a - PF_NFX, (int)k->b);
-        else if (k->a < PF_NFX)
+        if (k->a >= KX_PF_CORE)                       /* (the VIBE's own: kx_punch.h) */
+            kx_pn_set(k->a - KX_PF_CORE, (int)k->b);
+        else if (k->a < KX_PF_CORE)
             perf_press(k->a, k->b);
         break;
     case KXC_STEP: {
@@ -382,6 +382,11 @@ static void kx_fx_post(int fx, int down)          /* an effect held or let go, f
     kx_post(KXC_PERF, (uint32_t)fx, down ? 1u : 0u, 0, 0);
 }
 
+/* a SPINE setting (G_SP*) set to v, kept in its range (control flow: the audio flow writes it) */
+static void kx_sp_set(uint32_t g, int32_t v)
+{
+    kx_post(KXC_PARAM, NTRK, g & 255u, g >> 8, clamp(v, GP[g].min, GP[g].max));
+}
 /* a progression in the MOOD: the industrial ones dark and close, the open ones wider */
 static void kx_sp_dice(void)
 {
@@ -393,6 +398,6 @@ static void kx_sp_dice(void)
         int d = PR[m][i];
         if (i && (pn_rand() < 0.25f))             /* (a chord or two changed, as DICE does) */
             d = (int)(pn_rand() * 7.0f) % 7;
-        kx_post(KXC_INCFG, IC_SP_P0 + i, 1, 0, d);
+        kx_sp_set(G_SPC0 + i, d);
     }
 }

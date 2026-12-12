@@ -193,6 +193,8 @@ static void kx_cfg_boot(void)                     /* vibe_on_init, after kx_inpu
             kx_ic[i] = (int16_t)clamp((int16_t)(b[8 + 2 * i] | b[9 + 2 * i] << 8), IC_DESC[i].min, IC_DESC[i].max);
     }
     memcpy(kx_ic_wrote, kx_ic, sizeof kx_ic_wrote);
+    if (kx_sp_migrate())                          /* (SPINE before 0.6: into the session's project, once; the file */
+        kx_ic_wrote[IC_SP_ON] ^= 1;               /* written again without it) */
     kx_ic_loaded = 1;
     kx_xo_cfg = kx_ic[IC_XOUT];
 }

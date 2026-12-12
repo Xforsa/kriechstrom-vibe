@@ -1515,21 +1515,18 @@ static void kx_draw_spine(int x, int y, int w, int h)
 {
     static const uint8_t FIFTHS[12] = {0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5};
     float cx = (float)(x + 78), cy = (float)(y + 56), r = 44.0f;
-    int root = kx_sp_root(), step = kx_sp_step % clamp(kx_ic[IC_SP_LEN], 1, 8), chord, i, len = clamp(kx_ic[IC_SP_LEN], 1, 8);
+    int root = sp_root(), step = sp_step % clamp(song.g[G_SPLEN], 1, 8), chord, i, len = clamp(song.g[G_SPLEN], 1, 8);
     char b[24];
-    static uint32_t tick;
-    if ((tick++ & 31u) == 0u)
-        kx_sp_detect();
-    chord = (root + kx_sp_semis(kx_ic[IC_SP_P0 + step]) + kx_sp_live + 24) % 12;
+    chord = (root + sp_semis(song.g[G_SPC0 + step]) + sp_live + 24) % 12;
     for (i = 0; i < 12; i++) {                    /* the circle of fifths */
         float a = (float)i / 12.0f, px = cx + vd_sin(a) * r, py = cy - vd_sin(a + 0.25f) * r;
-        int k = FIFTHS[i], is_key = k == root, is_ch = k == chord && kx_ic[IC_SP_ON];
+        int k = FIFTHS[i], is_key = k == root, is_ch = k == chord && song.g[G_SPON];
         if (is_ch)
             vg_circle(px, py, 13.0f, vg_mix(C_BG, C_RED, 0.6f + 0.4f * kx_big_now()));
         vg_circle(px, py, 10.0f, is_key ? C_RED : 0x1E1E24);
         vg_text(SP_KEYN[k], (int)px, (int)py - 7, VG_SMALL, is_key || is_ch ? C_WHITE : TE_MID, VG_CENTER);
     }
-    if (kx_ic[IC_SP_ON]) {                        /* (a line from the key to the chord) */
+    if (song.g[G_SPON]) {                        /* (a line from the key to the chord) */
         int ki = 0, ci = 0;
         for (i = 0; i < 12; i++)
             ki = FIFTHS[i] == root ? i : ki, ci = FIFTHS[i] == chord ? i : ci;
@@ -1537,21 +1534,21 @@ static void kx_draw_spine(int x, int y, int w, int h)
                 cx + vd_sin((float)ci / 12.0f) * (r - 12.0f), cy - vd_sin((float)ci / 12.0f + 0.25f) * (r - 12.0f), 2.0f, C_RED);
     }
     str_cpy(b, SP_KEYN[root], sizeof b);
-    str_cpy(b + str_len(b), kx_sp_minor ? " MINOR" : " MAJOR", sizeof b - str_len(b));
+    str_cpy(b + str_len(b), sp_minor ? " MINOR" : " MAJOR", sizeof b - str_len(b));
     vg_text(b, x + 200, y, VG_BOLD, C_WHITE, VG_LEFT);
-    vg_text(kx_ic[IC_SP_KEY] ? "AS SET" : "AS HEARD", x + 200 + vg_text_width(b, VG_BOLD) + 8, y, VG_SMALL, TE_MID, VG_LEFT);
+    vg_text(song.g[G_SPKEY] ? "AS SET" : "AS HEARD", x + 200 + vg_text_width(b, VG_BOLD) + 8, y, VG_SMALL, TE_MID, VG_LEFT);
     for (i = 0; i < NTRK; i++) {                  /* who follows (pads 1-4) */
-        int on = (kx_ic[IC_SP_ROUTE] >> i) & 1, dr = drum_track(&trk[i]);
+        int on = (song.g[G_SPFOL] >> i) & 1, dr = drum_track(&trk[i]);
         char t[3] = {'T', (char)('1' + i), 0};
         vg_round(x + w - 4 - (4 - i) * 34, y - 2, 30, 16, 3, on && !dr ? TRK_RGB[i] : 0x1E1E24);
         vg_text(t, x + w - 4 - (4 - i) * 34 + 15, y - 1, VG_SMALL, on && !dr ? C_BG : 0x6A6A72, VG_CENTER);
     }
     {                                             /* the circle's middle: the chord playing now, big; the keys' move */
-        int on = kx_ic[IC_SP_ON];
+        int on = song.g[G_SPON];
         vg_text(on ? SP_KEYN[chord] : "--", (int)cx, (int)cy - 16, VG_BIG, on ? C_WHITE : 0x6A6A72, VG_CENTER);
-        if (on && kx_sp_live) {
+        if (on && sp_live) {
             char m[12] = "";
-            int n = kx_sp_live, l;
+            int n = sp_live, l;
             if (n > 0)
                 str_cpy(m, "+", sizeof m);
             l = str_len(m);
@@ -1561,19 +1558,19 @@ static void kx_draw_spine(int x, int y, int w, int h)
             vg_text("NOW", (int)cx, (int)cy + 10, VG_SMALL, TE_MID, VG_CENTER);
     }
     for (i = 0; i < 8; i++) {                     /* the steps: the one playing filled, the one DATA changes framed */
-        int sx = x + 196 + (i % 4) * 68, sy = y + 16 + (i / 4) * 38, used = i < len, pl = kx_ic[IC_SP_ON] && i == step && used;
-        int deg = kx_ic[IC_SP_P0 + i], at = (root + kx_sp_semis(deg) + (kx_ic[IC_SP_ON] ? kx_sp_live : 0) + 24) % 12;
+        int sx = x + 196 + (i % 4) * 68, sy = y + 16 + (i / 4) * 38, used = i < len, pl = song.g[G_SPON] && i == step && used;
+        int deg = song.g[G_SPC0 + i], at = (root + sp_semis(deg) + (song.g[G_SPON] ? sp_live : 0) + 24) % 12;
         vg_rect(sx, sy, 64, 34, pl ? vg_mix(C_BG, C_RED, 0.55f) : used ? 0x16161A : 0x0C0C0E);
         if (used) {                               /* (the roman degree; the note it plays, red when the keys moved it) */
             vg_text(kx_sp_roman(deg), sx + 36, sy + 6, VG_BIG, pl ? C_WHITE : TE_INK, VG_CENTER);
-            vg_text(SP_KEYN[at], sx + 4, sy + 2, VG_SMALL, pl ? C_WHITE : kx_sp_live && kx_ic[IC_SP_ON] ? C_RED : TE_MID, VG_LEFT);
+            vg_text(SP_KEYN[at], sx + 4, sy + 2, VG_SMALL, pl ? C_WHITE : sp_live && song.g[G_SPON] ? C_RED : TE_MID, VG_LEFT);
         }
         if (i == kx_sp_sel && used)
             vg_frame(sx - 2, sy - 2, 68, 38, 2, C_WHITE);
     }
-    if (!kx_ic[IC_SP_ON])
+    if (!song.g[G_SPON])
         vg_text("OFF: ENC 1 TURNS IT ON", x + w, y + h - 12, VG_SMALL, C_RED, VG_RIGHT);
-    else if (kx_sp_live) {
+    else if (sp_live) {
         char m[48] = "THE KEYS MOVED IT: ";
         str_cpy(m + str_len(m), SP_KEYN[root], sizeof m - str_len(m));
         str_cpy(m + str_len(m), " BRINGS IT BACK", sizeof m - str_len(m));

@@ -46,7 +46,7 @@ static void kx_fx_art(int fx, float cx, float cy, float r, float u, float lv)
     int i;
     uint32_t red = C_RED, hot = 0xFFB090, ink = TE_INK;
     vg_circle(cx, cy, r, 0x08080A);
-    if (fx >= PF_NFX) switch (fx - PF_NFX) {      /* ---- the VIBE's own ---- */
+    if (fx >= KX_PF_CORE) switch (fx - KX_PF_CORE) {      /* ---- the VIBE's own ---- */
     case PN_PRESS: {                              /* two plates slam together on the beat */
         float d = ph < 0.5f ? vd_sqrt(ph * 2.0f) : 1.0f, gap = r * (0.08f + 0.5f * d);
         vg_rect((int)(cx - r * 0.7f), (int)(cy - gap - r * 0.35f), (int)(r * 1.4f), (int)(r * 0.35f), 0x5A5A60);

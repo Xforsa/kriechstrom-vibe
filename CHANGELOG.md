@@ -5,6 +5,17 @@ All notable changes to KRIECHSTROM for VIBE FM. The format follows
 
 ## [Unreleased]
 
+## [0.6] - 2026-12-12
+
+On KRIECHSTROM 0.6 for the FM-1.
+
+### Changed
+- the FM-1's core moved to 0.6: SPINE is now the core's, the same as on the FM-1. It moves the followers' steps to each
+  chord and onto their scale, without touching their TRN, QNT or SCALE, and it is saved with the project, so a project
+  from the FM-1 brings its SPINE along. A SPINE set before 0.6 moves into the session's project at the first start
+- the pads' eight effects (PRESS .. CORRODE) stay the VIBE's own, in full: the FM-1's, cut down to fit its memory, are
+  not used here
+
 ### Added
 - nine more pedals of the VIBE's own: ACID (an envelope filter), VOWEL (three formants through A E I O U), TREM (a
   harmonic tremolo in time), EQ (three bands, +-15 dB), ROTOR (a rotating speaker), SPRING (a spring tank), LOSS (an

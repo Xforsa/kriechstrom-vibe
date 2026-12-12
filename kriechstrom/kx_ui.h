@@ -161,13 +161,13 @@ static const char *const KX_HUB_NAME[KX_HUB_N] = {"PROJECTS", "FILES", "PARTS A-
 static int kx_pfx_sel;                            /* PAD FX: the slot chosen (0-7 pads 9-16, 8-15 the same with SHIFT) */
 static uint64_t kx_pfx_hit[16];                   /* (when a slot's pad was last pressed: it flashes) */
 /* what each hold effect does, in a line (PAD FX) */
-static const char *const PF_WHAT[PF_NFX] = {
+static const char *const PF_WHAT[KX_PF_CORE] = {
     "repeats the last 1/8 while held", "repeats the last 1/16", "repeats the last 1/32: a buzz",
     "the last half beat, backwards", "a low-pass closes", "a high-pass opens", "the tape slows to a stop",
     "holds the sound as it is", "an octave up", "an octave down", "a flanger", "a phaser",
     "throws into the reverb", "throws into the echo", "a half beat rolled", "chops it into 1/32",
     "bits crushed, sweeping", "a new effect every 1/16"};
-static const char *kx_fx_what(int fx) { return fx < PF_NFX ? PF_WHAT[fx] : PN_WHAT[(fx - PF_NFX) % PN_N]; }
+static const char *kx_fx_what(int fx) { return fx < KX_PF_CORE ? PF_WHAT[fx] : PN_WHAT[(fx - KX_PF_CORE) % PN_N]; }
 static void kx_open(uint32_t fa, int next);
 static void kx_menu(void)                         /* MENU: always its tiles (the page it was on is one RETURN away) */
 {
@@ -342,13 +342,13 @@ static void kx_card_of(int pg, uint32_t slot, kx_card *c)
         memset(c, 0, sizeof *c);
         c->on = 1, c->label = L[slot & 3u], c->unit = "";
         switch (slot & 3u) {
-        case 0: str_cpy(c->val, kx_ic[IC_SP_ON] ? "ON" : "OFF", sizeof c->val); c->pos = (float)kx_ic[IC_SP_ON]; break;
+        case 0: str_cpy(c->val, song.g[G_SPON] ? "ON" : "OFF", sizeof c->val); c->pos = (float)song.g[G_SPON]; break;
         case 1:
-            str_cpy(c->val, kx_ic[IC_SP_KEY] ? SP_KEYN[kx_ic[IC_SP_KEY] - 1] : "AUTO", sizeof c->val);
-            c->pos = (float)kx_ic[IC_SP_KEY] / 12.0f;
+            str_cpy(c->val, song.g[G_SPKEY] ? SP_KEYN[song.g[G_SPKEY] - 1] : "AUTO", sizeof c->val);
+            c->pos = (float)song.g[G_SPKEY] / 12.0f;
             break;
-        case 2: vg_itoa(1 << clamp(kx_ic[IC_SP_BARS], 0, 2), c->val); c->pos = (float)kx_ic[IC_SP_BARS] / 2.0f; break;
-        default: vg_itoa(clamp(kx_ic[IC_SP_LEN], 1, 8), c->val); c->pos = (float)(kx_ic[IC_SP_LEN] - 1) / 7.0f; break;
+        case 2: vg_itoa(1 << clamp(song.g[G_SPBARS], 0, 2), c->val); c->pos = (float)song.g[G_SPBARS] / 2.0f; break;
+        default: vg_itoa(clamp(song.g[G_SPLEN], 1, 8), c->val); c->pos = (float)(song.g[G_SPLEN] - 1) / 7.0f; break;
         }
         return;
     }
@@ -685,7 +685,7 @@ static void kx_pad(uint32_t id, int down, float vel)
     switch (row) {
     case 0:                                       /* the tracks: mute; SHIFT: solo (again: all back) */
         if (down && kx_page == PG_SPINE)          /* (SPINE: who follows it) */
-            kx_post(KXC_INCFG, IC_SP_ROUTE, 1, 0, kx_ic[IC_SP_ROUTE] ^ (1 << col));
+            kx_sp_set(G_SPFOL, song.g[G_SPFOL] ^ (1 << col));
         else if (down && !kx_shift)
             kx_post(KXC_MUTE, col, 0, 0, 0);
         else if (down) {
@@ -727,7 +727,7 @@ static void kx_pad(uint32_t id, int down, float vel)
         static uint8_t sp_held[8];                /* (SPINE: pads 9-16 choose its steps 1-8, as they lie) */
         if (down && kx_page == PG_SPINE) {
             sp_held[k] = 1;
-            if ((int)k < clamp(kx_ic[IC_SP_LEN], 1, 8))
+            if ((int)k < clamp(song.g[G_SPLEN], 1, 8))
                 kx_sp_sel = (int)k;
             break;
         }
@@ -860,8 +860,8 @@ static void kx_turn(uint32_t enc, float detents)
             kx_post(KXC_PED, kx_ped_owner(kx_page), (uint32_t)kx_ped_focus[kx_ped_fi(kx_page)], f,
                     f == PD_TYPE ? (n > 0 ? 1 : -1) : n);
         } else if (kx_page == PG_SPINE) {       /* ENC 1 on, 2 the key, 3 the bars a step, 4 the steps */
-            static const uint8_t F4[4] = {IC_SP_ON, IC_SP_KEY, IC_SP_BARS, IC_SP_LEN};
-            kx_post(KXC_INCFG, F4[enc & 3u], 0, 0, n > 0 ? 1 : -1);
+            static const uint8_t F4[4] = {G_SPON, G_SPKEY, G_SPBARS, G_SPLEN};
+            kx_sp_set(F4[enc & 3u], song.g[F4[enc & 3u]] + (n > 0 ? 1 : -1));
         } else if (kx_page == PG_PADFX) {       /* ENC 1 the pad, ENC 2 its effect */
             if (enc == VE_1)
                 kx_pfx_sel = clamp(kx_pfx_sel + (n > 0 ? 1 : -1), 0, 15);
@@ -931,7 +931,7 @@ static void kx_turn(uint32_t enc, float detents)
         } else if (kx_page == PG_HUB) {
             kx_hub_sel = clamp(kx_hub_sel + (n > 0 ? 1 : -1), 0, KX_HUB_N - 1);
         } else if (kx_page == PG_SPINE) {         /* SPINE: DATA the chosen step's chord */
-            kx_post(KXC_INCFG, IC_SP_P0 + (uint32_t)kx_sp_sel, 1, 0, (kx_ic[IC_SP_P0 + kx_sp_sel] + (n > 0 ? 1 : 6)) % 7);
+            kx_sp_set(G_SPC0 + (uint32_t)kx_sp_sel, (song.g[G_SPC0 + kx_sp_sel] + (n > 0 ? 1 : 6)) % 7);
         } else if (kx_page == PG_PADFX) {         /* PAD FX: DATA chooses the effect */
             kx_pfx_turn(n);
         } else if (kx_page >= 0 && kx_page < (int)NPAGES &&
@@ -1061,7 +1061,7 @@ static void kx_button(uint32_t b, int down)
         else if (kx_page == PG_PADFX)
             kx_pfx_sel = (kx_pfx_sel + 1) & 15;
         else if (kx_page == PG_SPINE)
-            kx_sp_sel = (kx_sp_sel + 1) % clamp(kx_ic[IC_SP_LEN], 1, 8);   /* (ENTER: the next pad, DATA chooses again) */
+            kx_sp_sel = (kx_sp_sel + 1) % clamp(song.g[G_SPLEN], 1, 8);   /* (ENTER: the next pad, DATA chooses again) */
         else if (kx_page == PG_PLIB) {            /* LOAD (SHIFT: DELETE): pressed twice, within 3 s */
             static uint64_t armed;
             static int what = -1;
@@ -1218,7 +1218,7 @@ static void kx_touch(int x, int y)
             kx_post(KXC_SEL, (uint32_t)k, 0, 0, 0);
     } else if (kx_page == PG_SPINE && x >= 200 && y >= 112 && y < 188) {   /* a step of the progression */
         int i = ((y - 112) / 38) * 4 + (x - 200) / 68;
-        if (i >= 0 && i < clamp(kx_ic[IC_SP_LEN], 1, 8))
+        if (i >= 0 && i < clamp(song.g[G_SPLEN], 1, 8))
             kx_sp_sel = i;
     } else if (kx_page == PG_PADFX && y >= 112 && y < 188) {   /* a pad of the two maps (kx_draw_padfx) */
         int half = x >= 240, col = ((x - 4) % 236) / 58, row = (y - 112) / 38;
@@ -1337,8 +1337,8 @@ static void kx_ui_event_body(const vibe_event *e)
         if (kx_page == PG_SPINE) {                /* (SPINE: any keys, the device's, the computer's, MIDI: they move
                                                    * the followers live, from the key) */
             if (e->down) {
-                int s = ((int)e->id % 12 - kx_sp_root() + 24) % 12;
-                kx_sp_live = s > 6 ? s - 12 : s;
+                int s = ((int)e->id % 12 - sp_root() + 24) % 12;
+                sp_live = (int8_t)(s > 6 ? s - 12 : s);   /* (the core's: krst_spine.c) */
             }
             break;
         }

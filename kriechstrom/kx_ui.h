@@ -524,7 +524,7 @@ static void kx_card_of(int pg, uint32_t slot, kx_card *c)
     if (p->scope == SC_STEP && p->title[0] == 'D') {   /* DETAIL: the cursor step's CHANCE RATCH NUDGE VEL (ui_draw.c) */
         static const char *const SD_LABEL[4] = {"CHANCE", "RATCH", "NUDGE", "VEL"};
         const track_t *t = TSEL;
-        const step_t *st = &t->step[ui.cursor % NSTEP];
+        const step_t *st = &seq_steps(t)[ui.cursor % NSTEP];
         uint32_t k = SD_KIND[slot & 3u];
         int32_t v = ev_sval(st, k);
         c->on = sd_takes(st, k);
@@ -553,7 +553,7 @@ static void kx_card_of(int pg, uint32_t slot, kx_card *c)
     }
     if (p->scope == SC_STEP) {                    /* STEP: the cursor's step (ui_input.c step_edit) */
         const track_t *t = TSEL;
-        const step_t *st = &t->step[ui.cursor % NSTEP];
+        const step_t *st = &seq_steps(t)[ui.cursor % NSTEP];
         static const char *const L[4] = {"STEP", "NOTE", "TIME", "FLAG"}, *const LD[4] = {"STEP", "LANE", "HIT", "ACC"};
         static const char *const TM[3] = {"NOTE", "TIE", "REST"}, *const FL[4] = {"-", "ACC", "SLD", "A+S"};
         int drum = drum_track(t);

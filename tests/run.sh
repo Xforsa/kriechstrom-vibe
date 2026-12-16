@@ -102,6 +102,14 @@ for k in range(8):
 print(bad) if bad else None
 sys.exit(1 if bad else 0)
 PY
+# 11. the stage: in a SONG the rings and the STEPS page show the section's steps (MIDI OUT says which sound); a knob and
+# the tempo, once taken, turn wherever the pointer goes
+mkdir -p build/t-song build/t-drag
+python3 tests/stage.py script build/t-song.json build/t-drag.json
+"$NODE" tools/kx-test.mjs build/kriechstrom.wasm build/t-song.json build/t-song >/dev/null
+"$NODE" tools/kx-test.mjs build/kriechstrom.wasm build/t-drag.json build/t-drag >/dev/null
+python3 tests/stage.py song build/t-song && ok "stage: in a SONG the rings and STEPS show what sounds" ok || ok "stage: SONG" FAIL
+python3 tests/stage.py drag build/t-drag && ok "stage: a drag goes on out of its box" ok || ok "stage: drag" FAIL
 # the VIBE's own pedals: none sounds as one of the core's, each does its own thing, none much louder
 cc -O2 -w -D_FORTIFY_SOURCE=0 -Ibuild/gen -Ikriechstrom/gen -Ikriechstrom -o build/vped_cmp tests/vped_cmp.c -lm
 build/vped_cmp tests/chord.wav > build/vped_cmp.txt && ok "pedals: the VIBE's fourteen apart from the thirteen" ok || { cat build/vped_cmp.txt; ok "pedals apart" FAIL; }

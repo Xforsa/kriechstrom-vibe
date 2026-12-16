@@ -5,6 +5,13 @@ All notable changes to KRIECHSTROM for VIBE FM. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- while a SONG plays, the stage's rings show the section that sounds (its steps, its length, a silent track empty), not
+  the pattern being edited; so do STEPS and DETAIL, the pads' lights, the drum lanes' signs, the flashes on the kick and
+  HAUNT's picture
+- the stage: a knob of the master's chain, once taken, turns for as long as it is held, wherever the pointer goes; before,
+  it stopped over another knob's box. A fast drag no longer loses some of its way. The tempo too
+
 ## [0.6] - 2026-12-12
 
 On KRIECHSTROM 0.6 for the FM-1.

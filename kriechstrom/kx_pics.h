@@ -286,7 +286,7 @@ static void kx_glyph_tick(const track_t *t)       /* a lane that hits on the ste
     for (l = 0; l < NLANE; l++)
         kx_glyph[l] *= 0.8f;
     if (song.playing && s != kx_glyph_step) {
-        uint32_t hits = step_lanes(&t->step[s]);
+        uint32_t hits = step_lanes(&seq_steps(t)[s]);
         kx_glyph_step = s;
         for (l = 0; l < NLANE; l++)
             if ((hits >> l) & 1u)

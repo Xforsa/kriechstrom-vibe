@@ -277,7 +277,7 @@ static void kx_hits_frame(void)                   /* the hits of this frame: the
             if (drum_track(t) && !t->p[P_MUTE]) {
                 uint32_t idx = t->seq_idx % NSTEP | k << 8;
                 if (idx != dstep) {
-                    const step_t *st = &t->step[t->seq_idx % NSTEP];
+                    const step_t *st = &seq_steps(t)[t->seq_idx % NSTEP];
                     uint32_t ln = step_lanes(st), ac = step_accents(st);
                     dstep = idx;
                     kick = (ln & 3u) != 0;

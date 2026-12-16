@@ -177,7 +177,7 @@ static void te_haunt(int x, int y, int w, int h, int mode, float a)
         float len = (0.08f + 0.17f * a);          /* (how long a swell is, in bars) */
         uint32_t base = dt >= 0 ? trk[dt].seq_idx / 16u * 16u : 0u;
         for (s = 0; s < 16; s++) {
-            int hit = dt >= 0 ? (int)((step_lanes(&trk[dt].step[(base + (uint32_t)s) % NSTEP]) >> 1) & 3u) != 0
+            int hit = dt >= 0 ? (int)((step_lanes(&seq_steps(&trk[dt])[(base + (uint32_t)s) % NSTEP]) >> 1) & 3u) != 0
                               : (s == 4 || s == 12);
             float e, st, f;
             int ex, sx, hh = bot - top - 4, fx;

@@ -300,18 +300,27 @@ static void kx_draw_arp(int x, int y, int w, int h, const track_t *t, uint32_t c
     }
 }
 
+static uint32_t kx_note_len(const step_t *st, uint32_t i, uint32_t len)   /* (the core's note_len, of any steps) */
+{
+    uint32_t n = 1;
+    while (i + n < len && st[i + n].time == ST_TIE)
+        n++;
+    return n;
+}
+
 /* SEQ. A DRUM track: its eight lanes over the 16 steps shown (the pads), the lane being edited lit; a note track: the
  * 16 steps as a piano roll. Above, the whole pattern in small: which 16 are shown, where it plays */
 static void kx_draw_grid(int x, int y, int w, int h)
 {
     const track_t *t = TSEL;
+    const step_t *steps = seq_steps(t);           /* (what plays: in a song its section's, as on the FM-1) */
     uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), i, cur = ui.cursor % NSTEP, play = t->seq_idx % len;
     uint32_t col = TRK_RGB[song.sel], bank = kx_bank(), nb = (len + 15u) / 16u;
     int drum = drum_track(t), lx = x + 44, cw = (w - 44) / 16, gy = y + 14, gh = h - 14;
     /* the overview: every step of LEN as a tick, the shown 16 framed */
     for (i = 0; i < len; i++) {
         int tx = lx + (int)i * (w - 44) / (int)len, tw = (w - 44) / (int)len - 1;
-        uint32_t on = step_on(&t->step[i]);
+        uint32_t on = step_on(&steps[i]);
         vg_rect(tx, y + 2, tw > 1 ? tw : 1, 6, song.playing && i == play ? C_WHITE : on ? vg_mix(C_PANEL, col, 0.7f) : 0x222226);
     }
     if (nb > 1u)
@@ -333,7 +342,7 @@ static void kx_draw_grid(int x, int y, int w, int h)
                 vg_text(drum_lane_abbr(t, l), x, clamp(ry + (int)rh / 2 - 8, gy, gy + gh - 16), VG_BOLD, C_WHITE, VG_LEFT);
             for (i = 0; i < 16u; i++) {
                 uint32_t s = bank * 16u + i;
-                const step_t *st = &t->step[s % NSTEP];
+                const step_t *st = &steps[s % NSTEP];
                 int cx = lx + (int)i * cw, in = s < len, hit = in && ((step_lanes(st) >> l) & 1u);
                 int acc = hit && (((step_accents(st) >> l) & 1u) || (st->flags & SF_ACCENT));
                 uint32_t bg = !in ? C_BG : (i / 4u) % 2u ? 0x1B1B1F : 0x151518;
@@ -345,7 +354,7 @@ static void kx_draw_grid(int x, int y, int w, int h)
     } else {
         int lo = 127, hi = 0;
         for (i = 0; i < 16u; i++) {
-            const step_t *st = &t->step[(bank * 16u + i) % NSTEP];
+            const step_t *st = &steps[(bank * 16u + i) % NSTEP];
             uint32_t k;
             if (st->time == ST_NOTE)
                 for (k = 0; k < st->n; k++) {
@@ -372,7 +381,7 @@ static void kx_draw_grid(int x, int y, int w, int h)
             }
             for (i = 0; i < 16u; i++) {
                 uint32_t s = bank * 16u + i, k;
-                const step_t *st = &t->step[s % NSTEP];
+                const step_t *st = &steps[s % NSTEP];
                 int cx = lx + (int)i * cw;
                 if (s >= len) {
                     vg_rect(cx, gy, cw, gh, C_BG);
@@ -382,7 +391,7 @@ static void kx_draw_grid(int x, int y, int w, int h)
                     vg_rect(cx, gy, 1, gh, 0x2A2A30);
                 if (st->time == ST_NOTE)
                     for (k = 0; k < st->n; k++) {
-                        int ry = gy + gh - (int)((float)(st->note[k] - lo + 1) * rh), nl = (int)note_len(t, s);
+                        int ry = gy + gh - (int)((float)(st->note[k] - lo + 1) * rh), nl = (int)kx_note_len(steps, s, len);
                         int ww = cw * (nl > 0 ? nl : 1) - 3;
                         if (cx + ww > lx + (w - 44))
                             ww = lx + (w - 44) - cx - 1;
@@ -2033,7 +2042,7 @@ static void kx_leds(void)
         const track_t *t = TSEL;
         uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), play = t->seq_idx % len;
         for (i = 0; i < NSTEP; i++) {
-            const step_t *st = &t->step[i];
+            const step_t *st = &seq_steps(t)[i];
             int on = drum_track(t) ? (int)((step_lanes(st) >> ui.lane) & 1u) : step_on(st);
             if (song.playing && i == play)
                 vibe_led_pad((int)i, C_WHITE, 1.0f);
@@ -2047,7 +2056,7 @@ static void kx_leds(void)
         uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), b = kx_bank(), play = t->seq_idx % len;
         for (i = 0; i < 16u; i++) {
             uint32_t s = b * 16u + i;
-            const step_t *st = &t->step[s];
+            const step_t *st = &seq_steps(t)[s];
             int on = drum_track(t) ? (int)((step_lanes(st) >> ui.lane) & 1u) : step_on(st);
             float lv = s >= len ? 0.0f : on ? 0.9f : 0.06f;
             if (song.playing && s == play)

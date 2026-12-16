@@ -31,16 +31,29 @@ static int sk_value(int k)
     default: return song.g[G_HISS];
     }
 }
+static const uint8_t SK_G[SK_N] = {0, G_DMG, G_DMGC, G_WALL, G_RES, G_SPLICE, G_HAMT, G_HISS};
 static void sk_turn(int k, int d)                 /* a knob of the stage moved d (command to the audio flow) */
 {
-    static const uint8_t G[SK_N] = {0, G_DMG, G_DMGC, G_WALL, G_RES, G_SPLICE, G_HAMT, G_HISS};
     if (k == SK_IN) {
         kx_post(KXC_INCFG, IC_LEVEL, 0, 0, d);
         return;
     }
     if (k == SK_HAUNT && !song.g[G_HAUNT] && d > 0)
         kx_post(KXC_PARAM, NTRK, G_HAUNT, 0, 1);
-    kx_post(KXC_PARAM, NTRK, G[k], 0, clamp(song.g[G[k]] + d, GP[G[k]].min, GP[G[k]].max));
+    kx_post(KXC_PARAM, NTRK, SK_G[k], 0, clamp(song.g[SK_G[k]] + d, GP[SK_G[k]].min, GP[SK_G[k]].max));
+}
+static int sk_drag(int k, int v, int d)           /* the same dragged: from v, where the drag has it; returns where it is now */
+{
+    if (k == SK_IN) {
+        v = clamp(v + d, IC_DESC[IC_LEVEL].min, IC_DESC[IC_LEVEL].max);
+        kx_post(KXC_INCFG, IC_LEVEL, 1, 0, v);
+        return v;
+    }
+    if (k == SK_HAUNT && !song.g[G_HAUNT] && d > 0)
+        kx_post(KXC_PARAM, NTRK, G_HAUNT, 0, 1);
+    v = clamp(v + d, GP[SK_G[k]].min, GP[SK_G[k]].max);
+    kx_post(KXC_PARAM, NTRK, SK_G[k], 0, v);
+    return v;
 }
 
 /* the layout: the rings' centre and sizes, the bands */
@@ -93,14 +106,15 @@ static float st_turns(float dx, float dy)        /* the angle of (dx, dy) in tur
     return 0.75f + a;
 }
 
-static void st_ring(uint32_t k)                   /* a track's steps round its ring */
+static void st_ring(uint32_t k)                   /* a track's steps round its ring: the ones it plays (a song: its section's) */
 {
     const track_t *t = &trk[k];
+    const step_t *steps = seq_steps(t);
     uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), i, col = TRK_RGB[k], play = t->seq_idx % len;
     float r0 = (float)(SR_R0 + (int)k * SR_STEP), rm = r0 + (float)SR_TH * 0.5f, gap = 0.12f / (float)len;
     int drum = drum_track(t), lo = 127, hi = 0, mute = t->p[P_MUTE] != 0, sel = k == song.sel;
     for (i = 0; i < len; i++) {
-        const step_t *st = &t->step[i];
+        const step_t *st = &steps[i];
         uint32_t j;
         if (st->time == ST_NOTE)
             for (j = 0; j < st->n; j++)
@@ -124,7 +138,7 @@ static void st_ring(uint32_t k)                   /* a track's steps round its r
         }
     }
     for (i = 0; i < len; i++) {
-        const step_t *st = &t->step[i];
+        const step_t *st = &steps[i];
         float a0 = (float)i / (float)len + gap, a1 = (float)(i + 1u) / (float)len - gap;
         int on = song.playing && i == play;
         uint32_t c = on ? C_WHITE : mute ? 0x3A3A40 : col;
@@ -502,6 +516,7 @@ static void st_bpm(int d)
 /* the stage's input: clicks, drags, the wheel and fingers (pointers 0-9), in stage pixels */
 static int st_ptr[10] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};   /* what each pointer holds: 100 + knob, 200 + slot */
 static int st_ptr_y[10];
+static int st_ptr_v[10];                          /* a drag's value: its own, as several moves come before the audio flow takes one */
 static int st_last_x = -1, st_last_y = -1;
 static void kx_stage_event(const vibe_event *e)
 {
@@ -525,6 +540,20 @@ static void kx_stage_event(const vibe_event *e)
         st_ptr[p] = -1;
         return;
     }
+    if (e->id == VIBE_STAGE_MOVE) {               /* a drag: what the pointer took, till let go, wherever it is now */
+        int h = st_ptr[p], px = h == 400 ? 4 : 2, d = (st_ptr_y[p] - y) / px;   /* (px: pixels a step) */
+        if (h >= 300 && h < 304)                  /* (a level) */
+            st_level((uint32_t)(h - 300), x);
+        else if (d && (h == 400 || (h >= 100 && h < 200))) {
+            if (h == 400) {                       /* (the tempo) */
+                st_ptr_v[p] = clamp(st_ptr_v[p] + d, GP[G_BPM].min, GP[G_BPM].max);
+                kx_post(KXC_PARAM, NTRK, G_BPM, 0, st_ptr_v[p]);
+            } else                                /* (a knob of the chain) */
+                st_ptr_v[p] = sk_drag(h - 100, st_ptr_v[p], d);
+            st_ptr_y[p] -= d * px;                /* (what is left of a step counts on) */
+        }
+        return;
+    }
     if (x >= SB_RX && y < 24 + 4 * SK_CH) {       /* a knob of the chain */
         int k = ((y - 24) / SK_CH) * 2 + ((x - SB_RX - 8) >= SK_CW ? 1 : 0);
         if (k < 0 || k >= SK_N)
@@ -532,28 +561,7 @@ static void kx_stage_event(const vibe_event *e)
         if (e->id == VIBE_STAGE_WHEEL)
             sk_turn(k, e->value > 0 ? 4 : e->value < 0 ? -4 : 0);
         else if (e->id == VIBE_STAGE_DOWN)
-            st_ptr[p] = 100 + k, st_ptr_y[p] = y;
-        else if (e->id == VIBE_STAGE_MOVE && st_ptr[p] == 100 + k) {
-            int d = (st_ptr_y[p] - y) / 2;
-            if (d)
-                sk_turn(k, d), st_ptr_y[p] = y;
-        }
-        return;
-    }
-    if (e->id == VIBE_STAGE_MOVE && st_ptr[p] >= 100 && st_ptr[p] < 200) {   /* (a knob dragged out of its box) */
-        int d = (st_ptr_y[p] - y) / 2;
-        if (d)
-            sk_turn(st_ptr[p] - 100, d), st_ptr_y[p] = y;
-        return;
-    }
-    if (e->id == VIBE_STAGE_MOVE && st_ptr[p] >= 300 && st_ptr[p] < 304) {   /* a level dragged */
-        st_level((uint32_t)(st_ptr[p] - 300), x);
-        return;
-    }
-    if (st_ptr[p] == 400 && e->id == VIBE_STAGE_MOVE) {   /* the tempo dragged */
-        int d = (st_ptr_y[p] - y) / 4;
-        if (d)
-            st_bpm(d), st_ptr_y[p] = y;
+            st_ptr[p] = 100 + k, st_ptr_y[p] = y, st_ptr_v[p] = k == SK_IN ? kx_ic[IC_LEVEL] : song.g[SK_G[k]];
         return;
     }
     if (e->id == VIBE_STAGE_WHEEL && x < 180 && y >= 70 && y < 120) {
@@ -591,7 +599,7 @@ static void kx_stage_event(const vibe_event *e)
             return;
         }
         if (y >= 70 && y < 120 && x < 180) {      /* the tempo: drag it, or the wheel */
-            st_ptr[p] = 400, st_ptr_y[p] = y;
+            st_ptr[p] = 400, st_ptr_y[p] = y, st_ptr_v[p] = song.g[G_BPM];
             return;
         }
         if (y >= 124 && y < 160) {                /* the MOOD for DICE: the next */

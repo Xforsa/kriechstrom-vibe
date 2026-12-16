@@ -110,6 +110,13 @@ python3 tests/stage.py script build/t-song.json build/t-drag.json
 "$NODE" tools/kx-test.mjs build/kriechstrom.wasm build/t-drag.json build/t-drag >/dev/null
 python3 tests/stage.py song build/t-song && ok "stage: in a SONG the rings and STEPS show what sounds" ok || ok "stage: SONG" FAIL
 python3 tests/stage.py drag build/t-drag && ok "stage: a drag goes on out of its box" ok || ok "stage: drag" FAIL
+# 12. the controls without pads, by the SDK's UI guide: A the track (SEQ: the step), B its sound (the step's value), SHIFT +
+# F1-F4 mute, ENTER on MIXER and PAD FX, HOME then ENTER, taps on rows, where the knobs stand
+mkdir -p build/t-ctl build/t-ctl-dry
+python3 tests/controls.py script build/t-ctl.json
+"$NODE" tools/kx-test.mjs build/kriechstrom.wasm build/t-ctl.json build/t-ctl >/dev/null
+"$NODE" tools/kx-test.mjs build/kriechstrom.wasm build/t-ctl-dry.json build/t-ctl-dry >/dev/null
+python3 tests/controls.py check build/t-ctl && ok "controls: A, B, mute, effects and menus without pads, taps, rings" ok || ok "controls" FAIL
 # the VIBE's own pedals: none sounds as one of the core's, each does its own thing, none much louder
 cc -O2 -w -D_FORTIFY_SOURCE=0 -Ibuild/gen -Ikriechstrom/gen -Ikriechstrom -o build/vped_cmp tests/vped_cmp.c -lm
 build/vped_cmp tests/chord.wav > build/vped_cmp.txt && ok "pedals: the VIBE's fourteen apart from the thirteen" ok || { cat build/vped_cmp.txt; ok "pedals apart" FAIL; }

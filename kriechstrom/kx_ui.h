@@ -578,12 +578,15 @@ static void kx_card_of(int pg, uint32_t slot, kx_card *c)
                 str_cpy(c->val, (step_lanes(st) >> ui.lane) & 1u ? "ON" : "OFF", sizeof c->val);
             else
                 str_cpy(c->val, TM[st->time % 3u], sizeof c->val);
+            c->pos = drum ? (float)((step_lanes(st) >> ui.lane) & 1u) : (float)(st->time % 3u) / 2.0f;
             break;
         default:
             if (drum)
                 str_cpy(c->val, (step_accents(st) >> ui.lane) & 1u ? "ACC" : "-", sizeof c->val);
             else
                 str_cpy(c->val, FL[(st->flags & SF_ACCENT ? 1u : 0u) | (st->flags & SF_SLIDE ? 2u : 0u)], sizeof c->val);
+            c->pos = drum ? (float)((step_accents(st) >> ui.lane) & 1u)
+                          : (float)((st->flags & SF_ACCENT ? 1u : 0u) | (st->flags & SF_SLIDE ? 2u : 0u)) / 3.0f;
             break;
         }
         return;
@@ -658,6 +661,29 @@ static uint32_t kx_bank(void)                     /* SEQ: the 16 steps shown */
     return song.playing ? (t->seq_idx % len) / 16u : ui.cursor / 16u;
 }
 
+static void kx_track_key(uint32_t k, int solo)    /* a track's mute, or solo (again: all back); on SPINE: who follows it */
+{
+    uint32_t i, alone = !trk[k].p[P_MUTE];
+    if (kx_page == PG_SPINE) {
+        kx_sp_set(G_SPFOL, song.g[G_SPFOL] ^ (1 << k));
+        return;
+    }
+    if (!solo) {
+        kx_post(KXC_MUTE, k, 0, 0, 0);
+        return;
+    }
+    for (i = 0; i < NTRK; i++)
+        alone &= i == k || trk[i].p[P_MUTE] != 0;
+    for (i = 0; i < NTRK; i++)
+        kx_post(KXC_MUTE, i, alone || i == k ? 2u : 1u, 0, 0);
+}
+/* F1-F4's captions: the tracks; with SHIFT what it does to them */
+static const char *kx_f_name(uint32_t i)
+{
+    static const char *const T[3][4] = {{"T1", "T2", "T3", "T4"}, {"MUTE 1", "MUTE 2", "MUTE 3", "MUTE 4"},
+                                        {"FOLL 1", "FOLL 2", "FOLL 3", "FOLL 4"}};
+    return T[!kx_shift ? 0 : kx_page == PG_SPINE ? 2 : 1][i & 3u];
+}
 static vibe_device_info kx_dev;                   /* (SDK 19/20: a bigger pad grid, a Launchpad 8 x 8) */
 static void kx_pad(uint32_t id, int down, float vel)
 {
@@ -684,17 +710,8 @@ static void kx_pad(uint32_t id, int down, float vel)
     }
     switch (row) {
     case 0:                                       /* the tracks: mute; SHIFT: solo (again: all back) */
-        if (down && kx_page == PG_SPINE)          /* (SPINE: who follows it) */
-            kx_sp_set(G_SPFOL, song.g[G_SPFOL] ^ (1 << col));
-        else if (down && !kx_shift)
-            kx_post(KXC_MUTE, col, 0, 0, 0);
-        else if (down) {
-            uint32_t k, alone = !trk[col].p[P_MUTE];
-            for (k = 0; k < NTRK; k++)
-                alone &= k == col || trk[k].p[P_MUTE] != 0;
-            for (k = 0; k < NTRK; k++)
-                kx_post(KXC_MUTE, k, alone || k == col ? 2u : 1u, 0, 0);
-        }
+        if (down)
+            kx_track_key(col, kx_shift);
         break;
     case 1:
         if (!down)
@@ -749,8 +766,11 @@ static void kx_pad(uint32_t id, int down, float vel)
 
 static void kx_soft(uint32_t f)                   /* F1-F6 */
 {
-    if (f < 4u) {
-        kx_post(KXC_SEL, f, 0, 0, 0);
+    if (f < 4u) {                                 /* the track; SHIFT: its mute (no pads needed) */
+        if (kx_shift)
+            kx_track_key(f, 0);
+        else
+            kx_post(KXC_SEL, f, 0, 0, 0);
         return;
     }
     if (f == 5u) {
@@ -842,6 +862,24 @@ static void kx_pfx_turn(int n)                    /* PAD FX: the chosen pad's ef
     int fx = (kx_ic[IC_PF0 + kx_pfx_sel] + (n > 0 ? 1 : -1) + KX_NFX) % KX_NFX;
     kx_post(KXC_INCFG, IC_PF0 + (uint32_t)kx_pfx_sel, 1, 0, fx);
 }
+static int kx_step_page(void)                     /* STEPS, DETAIL: the pages of the cursor's step */
+{
+    return kx_page == PG_GRID || (kx_page >= 0 && kx_page < (int)NPAGES && PAGES[kx_page].scope == SC_STEP);
+}
+static void kx_step_value(int n)                  /* B on them: the note; on drums the lane's off / hit / accent */
+{
+    uint32_t pg = (uint32_t)kx_page_index("STEP");
+    if (!drum_track(TSEL)) {
+        kx_post(KXC_EDIT, pg, 1, 0, n);
+        return;
+    }
+    {
+        const step_t *st = &seq_steps(TSEL)[ui.cursor % NSTEP];
+        int hit = (int)((step_lanes(st) >> ui.lane) & 1u), acc = hit && ((step_accents(st) >> ui.lane) & 1u);
+        if (n > 0 ? !acc : hit)                   /* (KNOB 3 the hit, KNOB 4 its accent) */
+            kx_post(KXC_EDIT, pg, n > 0 ? (hit ? 3u : 2u) : (acc ? 3u : 2u), 0, n > 0 ? 1 : -1);
+    }
+}
 static void kx_turn(uint32_t enc, float detents)
 {
     int32_t n;
@@ -912,13 +950,22 @@ static void kx_turn(uint32_t enc, float detents)
         }
         return;
     }
-    if (enc == VE_A) {                            /* the selected track's LEVEL */
-        const param_desc_t *d = &TP[P_LEVEL];
-        kx_post(KXC_PARAM, song.sel, P_LEVEL, 0, clamp(TSEL->p[P_LEVEL] + n * (kx_shift ? 1 : 3), d->min, d->max));
-    } else if (enc == VE_B) {                     /* DAMAGE, SHIFT: WALL */
-        uint32_t g = kx_shift ? G_WALL : G_DMG;
-        kx_post(KXC_PARAM, NTRK, g, 0, clamp(song.g[g] + n * 2, GP[g].min, GP[g].max));
-    } else if (enc == VE_DATA) {
+    if (enc == VE_A) {                            /* the track (SEQ: the step); SHIFT: the track's LEVEL */
+        if (kx_shift) {
+            const param_desc_t *d = &TP[P_LEVEL];
+            kx_post(KXC_PARAM, song.sel, P_LEVEL, 0, clamp(TSEL->p[P_LEVEL] + n * 3, d->min, d->max));
+        } else if (kx_step_page())
+            kx_turn(VE_DATA, (float)n);
+        else
+            kx_post(KXC_SEL, (uint32_t)clamp((int32_t)song.sel + (n > 0 ? 1 : -1), 0, NTRK - 1), 0, 0, 0);
+    } else if (enc == VE_B) {                     /* its sound, SHIFT: its engine (SEQ: the step's value) */
+        if (kx_step_page())
+            kx_step_value(n);
+        else if (kx_shift)
+            kx_post(KXC_ENGINE, 0, 0, 0, n > 0 ? 1 : -1);
+        else
+            kx_post(KXC_PRESET, 0, 0, 0, n);
+    } else if (enc == VE_DATA) {                  /* (SHIFT held + DATA never comes: the SDK walks F1-F6 with it; tapped, it does) */
         if (kx_shift && kx_fam == FA_SOUND && kx_page != PG_USER && kx_page != PG_SAMPLER) {
             kx_post(KXC_ENGINE, 0, 0, 0, n > 0 ? 1 : -1);   /* SHIFT + DATA on SOUND's pages: the track's engine */
             return;
@@ -989,6 +1036,7 @@ static void kx_foot_switch(int down)
     }
 }
 
+static int kx_enter_fx = -1;                       /* PAD FX: the effect ENTER holds */
 static void kx_button(uint32_t b, int down)
 {
     if (b == VB_SHIFT) {                          /* held: as long as it is down; tapped: for the next control */
@@ -1008,17 +1056,22 @@ static void kx_button(uint32_t b, int down)
             kx_shift = kx_shift_latch = 0;
         return;
     }
+    if ((b == VB_ENTER || b == VB_DATA_PUSH) && !down && kx_enter_fx >= 0) {   /* (PAD FX: ENTER let go, its effect too) */
+        kx_fx_post(kx_enter_fx, 0);
+        kx_enter_fx = -1;
+    }
     if (!down)
         return;
+    if (kx_help && (b == VB_ENTER || b == VB_DATA_PUSH)) {   /* HOME, then ENTER: MENU (the plugin's Rack view has no MENU key) */
+        kx_help = 0;
+        kx_menu();
+        return;
+    }
     if (kx_help && b != VB_HOME && b != VB_RETURN)
         kx_help = 0;
     switch (b) {
-    case VB_HOME:                                 /* HOME: this page's controls; SHIFT + HOME: MENU (the plugin's Rack
-                                                   * view has no MENU key) */
-        if (kx_shift)
-            kx_help = 0, kx_menu();
-        else
-            kx_help = !kx_help;
+    case VB_HOME:                                 /* HOME: this page's controls (SHIFT + HOME and HOME held: the host's) */
+        kx_help = !kx_help;
         break;
     case VB_RETURN:                               /* back: to the page before (none: SOUND) */
         if (kx_help)
@@ -1058,8 +1111,14 @@ static void kx_button(uint32_t b, int down)
             kx_post(KXC_USER, (uint32_t)kx_user_pick, 0, 0, 0);
         else if (kx_page == PG_HUB)
             kx_hub_open(kx_hub_sel);
-        else if (kx_page == PG_PADFX)
-            kx_pfx_sel = (kx_pfx_sel + 1) & 15;
+        else if (kx_page == PG_PADFX) {           /* the chosen pad's effect, while ENTER is held */
+            if (kx_enter_fx < 0) {
+                kx_enter_fx = clamp(kx_ic[IC_PF0 + kx_pfx_sel], 0, KX_NFX - 1);
+                kx_pfx_hit[kx_pfx_sel] = vibe_frames() ? vibe_frames() : 1;
+                kx_fx_post(kx_enter_fx, 1);
+            }
+        } else if (kx_page == PG_MIXER)           /* the selected track's mute (SHIFT: solo) */
+            kx_track_key(song.sel, kx_shift);
         else if (kx_page == PG_SPINE)
             kx_sp_sel = (kx_sp_sel + 1) % clamp(song.g[G_SPLEN], 1, 8);   /* (ENTER: the next pad, DATA chooses again) */
         else if (kx_page == PG_PLIB) {            /* LOAD (SHIFT: DELETE): pressed twice, within 3 s */
@@ -1114,6 +1173,15 @@ static void kx_ui_init(void)
  * (x 10-470, 115 px each, y 40-282) a drag up or down turns encoder 1-4 of that column; a plain click anywhere comes here.
  * What a click does is what is under it: a family's tab, a track, a page's dot, an entry of a list, a slot, a pedal, a
  * step, a master effect (its page), one of DISPLAY's three wears, a row of the start screen. */
+/* SONG's and AUTOMATION's rows: as drawn (kx_draw.h), as clicked */
+#define KX_SONG_Y 96
+#define KX_SONG_RH 18
+#define KX_SONG_ROWS 6
+#define KX_EV_Y 98
+#define KX_EV_RH 17
+#define KX_EV_ROWS 6
+static uint32_t kx_song_first(void) { return ui.song_row + 1u > KX_SONG_ROWS ? ui.song_row + 1u - KX_SONG_ROWS : 0u; }
+static uint32_t kx_ev_first(uint32_t cur) { return cur > KX_EV_ROWS / 2u ? cur - KX_EV_ROWS / 2u : 0u; }
 static int kx_same(const char *a, const char *b)
 {
     while (*a && *a == *b)
@@ -1224,6 +1292,26 @@ static void kx_touch(int x, int y)
         int half = x >= 240, col = ((x - 4) % 236) / 58, row = (y - 112) / 38;
         if (col >= 0 && col < 4 && row >= 0 && row < 2)
             kx_pfx_sel = half * 8 + row * 4 + col;
+    } else if (kx_page >= 0 && kx_page < (int)NPAGES && PAGES[kx_page].graph == GR_SONG) {   /* a section, its track */
+        int r = (y - KX_SONG_Y - 16) / KX_SONG_RH, k = (x - 8 - 60) / 60;
+        if (y >= KX_SONG_Y + 16 && r < KX_SONG_ROWS - 1) {
+            int to = (int)kx_song_first() + r;
+            if (to <= (int)chain_config.count && to < (int)CHAIN_ROWS) {
+                kx_post(KXC_EDIT, (uint32_t)kx_page, 0, 0, to - (int)ui.song_row);
+                if (x >= 68 && k < NTRK && to < (int)chain_config.count)
+                    kx_post(KXC_EDIT, (uint32_t)kx_page, 1, 0, k - (int)ui.song_trk);
+            }
+        }
+    } else if (kx_page >= 0 && kx_page < (int)NPAGES && PAGES[kx_page].graph == GR_EVENTS) {   /* a row of AUTOMATION */
+        uint16_t rw[EV_ROWS];
+        uint32_t n = ev_list(rw), cur = ev_row(n);
+        int r = (y - KX_EV_Y) / KX_EV_RH, to = (int)kx_ev_first(cur) + r;
+        if (y >= KX_EV_Y && r < KX_EV_ROWS && to < (int)n)
+            kx_post(KXC_EDIT, (uint32_t)kx_page, 0, 0, to - (int)cur);
+    } else if (kx_page >= 0 && kx_page < (int)NPAGES && PAGES[kx_page].graph == GR_MOD) {   /* MOD: a slot (kx_te.h te_mod) */
+        int to = clamp((y - 98) / 26, 0, 3), i, d = to - (int)mod_ui_slot;
+        for (i = 0; i < (d < 0 ? -d : d); i++)
+            kx_post(KXC_EDIT, (uint32_t)kx_page, 0, 0, d > 0 ? 1 : -1);
     } else if (kx_page == PG_HUB) {               /* a tile: its page */
         int col = (x - 4) / 95, row = (y - 96) / 44, i = row * 5 + col;   /* (kx_draw_hub: 89 + 6, 38 + 6) */
         if (col >= 0 && col < 5 && row >= 0 && row < 2 && i < KX_HUB_N)
@@ -1299,6 +1387,8 @@ static void kx_ui_event(const vibe_event *e)
         kx_start_sel = (kx_start_sel + (e->value > 0 ? 1 : 3)) % 4;
         return;
     }
+    if (kx_start && e->type == VIBE_EV_ENCODER)   /* (the other knobs: not behind its back) */
+        return;
     if (kx_start && kx_boot_done && (e->type == VIBE_EV_PAD || e->type == VIBE_EV_NOTE ||
                                      (e->type == VIBE_EV_BUTTON && e->id == VB_PLAY)))
         kx_start = 0;                             /* (played instead: what is there now stays) */

@@ -103,18 +103,18 @@ mark grows behind every page as the master wears the mix out.
 | SOUND ENV LFO ARP FX SEQ | the pages; the same key again: the next page of that family |
 | ◀ ▶ | the family's pages |
 | encoders 1-4 | the four values on the page |
-| DATA | the page's own knob: on SOUND the sounds (SHIFT + DATA on any SOUND page: the engine); on a list the list; on SEQ the step; on PEDALS the pedal; on MIXER the selected track's level; elsewhere the card marked DATA (ENTER moves to the next) |
-| A | the selected track's level |
-| B | DAMAGE (SHIFT + B: WALL) |
-| F1-F4 | select track 1-4 |
+| DATA | the page's own knob: on SOUND the sounds; on a list the list; on SEQ the step; on PEDALS the pedal; on MIXER the selected track's level; elsewhere the card marked DATA (ENTER moves to the next) |
+| A | the track (SHIFT + A: its level); on SEQ the step |
+| B | the track's sound (SHIFT + B: its engine); on SEQ the step's value: the note, on drums off, hit, accent |
+| F1-F4 | select track 1-4 (SHIFT: mute it; on SPINE: whether it follows) |
 | F5 | the page's action: OOPS on SOUND, DICE on SEQ (SHIFT: MOOD), REC on SAMPLER, the next pedal on PEDALS, SAVE on PROJECTS (SHIFT: export) and PARTS A-D, the input's type on INPUT |
 | F6 | UNDO |
 | MENU | always its tiles: projects, project files, parts A-D, mixer, outputs, MIDI OUT and CV, foot pedal, display, pad FX, clock (SHIFT + MENU: straight to PROJECTS) |
 | SHIFT | held or tapped (then it holds for the next control, a knob's whole turn); held still, the pads' second functions are shown |
 | PLAY, STOP, REC | the transport; REC arms the selected track for live recording |
-| ENTER | on SEQ: the cursor's step on or off; on PROJECTS: load (twice); the Playground's and the plugin's panels have no ENTER key: a click on the DATA knob is ENTER |
-| HOME | what every control does on this page, and how its effect goes on and off (SHIFT + HOME: MENU, for the plugin's Rack view, which has no MENU key); RETURN (↵) goes back to the page before, step by step |
-| the mouse (plugin, browser) | a click on what is shown: a tab, a track, a page's dot, a step, a pedal, a sound of the list, a master effect's tile, a slot, a project; a drag up or down in one of the four columns turns that column's knob (the host's layout) |
+| ENTER | on SEQ: the cursor's step on or off; on PROJECTS: load (twice); on MIXER: mute the track (SHIFT: solo); on PAD FX: the chosen effect, while held; the Playground's and the plugin's panels have no ENTER key: a click on the DATA knob is ENTER |
+| HOME | what every control does on this page, and how its effect goes on and off (then ENTER: MENU, for the plugin's Rack view, which has no MENU key; HOME held and SHIFT + HOME are the host's); RETURN (↵) goes back to the page before, step by step |
+| the mouse (plugin, browser) | a click on what is shown: a tab, a track, a page's dot, a step, a pedal, a sound of the list, a section of SONG, a row of AUTOMATION, a slot of MOD, a master effect's tile, a slot, a project; a drag up or down in one of the four columns turns that column's knob (the host's layout) |
 
 The full cheat sheet, page by page, is on the [site](https://xforsa.github.io/kriechstrom-vibe/#cheat).
 
@@ -128,8 +128,8 @@ The full cheat sheet, page by page, is on the [site](https://xforsa.github.io/kr
 
 ## Versions
 
-KRIECHSTROM for VIBE FM follows KRIECHSTROM for the FM-1: its version X.Y is the FM-1 line its sound comes from (0.5
-plays KRIECHSTROM 0.5.x), and a release that changes only the VIBE side counts up behind it (0.5.1, 0.5.2 ..). Each
+KRIECHSTROM for VIBE FM follows KRIECHSTROM for the FM-1: its version X.Y is the FM-1 line its sound comes from (0.6
+plays KRIECHSTROM 0.6), and a release that changes only the VIBE side counts up behind it (0.6.1, 0.6.2 ..). Each
 release names the FM-1 version inside it; `core/kriechstrom` points at that commit. The VIBE is never ahead of the FM-1
 in the sound: what is new in the sound comes to the FM-1 first, the VIBE takes it with the next X.Y.
 

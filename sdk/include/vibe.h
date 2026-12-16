@@ -20,7 +20,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define VIBE_SDK_VERSION 27       /* 2 (16.10.2026): IN 1/IN 2, PEDAL, CV/Gate, CLK IN; no LED rings.
+#define VIBE_SDK_VERSION 31       /* 2 (16.10.2026): IN 1/IN 2, PEDAL, CV/Gate, CLK IN; no LED rings.
                                       3 (20.10.2026): storage (vibe_store_*).
                                       4 (21.10.2026): vibe_store_list, vibe_store_read_at (big files, e.g. music).
                                       5 (21.10.2026): time (vibe_frames, vibe_event_heard, latency), two flows
@@ -58,7 +58,7 @@
                                       (the plugin, the browser, an older VIBE) runs them in line, bit for bit the same.
                                       18 (31.10.2026): clicks into the display (VIBE_EV_TOUCH, x / y) – the plugin's and the
                                       browser's window, wherever the VIBE FM layout's zones (soft keys, knob columns) are not:
-                                      a firmware's own tabs at the top. The VIBE has no touch screen: it never sends one.
+                                      a firmware's own tabs at the top. (The VIBE Box's touch screen sends the same.)
                                       19 (1.11.2026): device layouts (docs/sdk-19-geraete-layouts.md) – "VIBE FM original"
                                       is the base every firmware must work with; a VIBE FM compatible device may have more
                                       (keys up to 61, encoders VE_X1-8, faders VIBE_EV_FADER, buttons VB_X1-16, pads up to
@@ -95,7 +95,31 @@
                                        master's beat for hours: a PI loop once a quarter, runtime/common/vibe_clock_follow.h),
                                        as the plugin does from the DAW. START, CONTINUE, STOP, Song Position Pointer; no
                                        clock for a second: has = 0. VIBE_EV_TRANSPORT TEMPO / PLAY still come (older
-                                       firmwares). Nothing new to call: read vibe_transport() as for the DAW. */
+                                       firmwares). Nothing new to call: read vibe_transport() as for the DAW.
+                                      28 (20.11.2026, Protokoll 15e): PLAY KEYS – the VIBE's KEY and SCALE (SETTINGS → KEYS)
+                                       and in every firmware SHIFT + K1-K6 play its first six degrees (SHIFT + RETURN locks
+                                       it), as key events: nothing to do for a firmware, older ones play along. vibe_scale()
+                                       reads the KEY / SCALE (a firmware's own scale can start from it), vibe_scale_set() makes
+                                       a firmware's own KEY (its GLOBAL page) the one SHIFT + K plays; a firmware with a K-key
+                                       mode of its own says vibe_play_keys(0) or "play_keys": false in its card. No new
+                                       import (ops 16 / 17 / 18 of vibe_host_store): an older host answers -1 – C MAJOR.
+                                      29 (27.11.2026, README "Touch"): touch everywhere – the VIBE takes it from its panel page
+                                       (an iPad at the USB-C cable, a browser), as the plugin and the web player do.
+                                       vibe_led_ring() works again – not LEDs but where encoder 1-4 / A / B / DATA stands:
+                                       a remote's knobs beside the display turn to it (say it in vibe_on_draw, every frame,
+                                       for each knob shown; nothing said = a free endless knob). And what a firmware
+                                       SHOULD make tappable (VIBE_EV_TOUCH): the tab row under the header (y 40-68: the
+                                       page's sub-pages, a mixer's rows, the views), the track letters in the header,
+                                       list rows (tracks, files) – a tap does what turning / pressing there would. Nothing
+                                       new to import; an older firmware runs as before (its knobs turn free).
+                                      30: not in this package (a device-specific layout of the VIBE's own runtime).
+                                      31 (13.12.2026, README "Ableton Link"): the VIBE in an Ableton Link session – Live,
+                                       Note or any Link app in the same network – is one more source of vibe_transport()
+                                       (after the DAW in the plugin and a MIDI clock): it plays on the session's beat, starts
+                                       and stops with it, and its CLOCK OUT carries the session on. Nothing to do for a
+                                       firmware that reads vibe_transport() or follows VIBE_EV_TRANSPORT. New, for one that
+                                       wants to lead: vibe_transport_ask_tempo(bpm), vibe_transport_ask_play(playing). No new
+                                       import or export (the asks stand behind the position's table); elsewhere they do nothing. */
 #define VIBE_HOST_PROTOCOL 7       /* what a host must speak to run a firmware of this SDK – reported by vibe_sdk_version().
                                       SDK 8's additions (notes, parameters) need nothing new from a host: the notes are made
                                       inside the firmware, the parameters are optional exports a host finds by name. So an
@@ -159,11 +183,16 @@ typedef enum {
                            the bytes in vibe_sysex_in() – valid during this event only */
   VIBE_EV_EDITOR_DATA = 15,   /* SDK 16: bytes from your own Editor page (vibe.send in its JavaScript): value = their
                            length, the bytes in vibe_editor_data() – valid during this event only */
-  VIBE_EV_TOUCH = 16,   /* SDK 18: a click into the display (plugin, browser – never on the VIBE): id VIBE_TOUCH_DOWN / _MOVE /
+  VIBE_EV_TOUCH = 16,   /* SDK 18: a click into the display (plugin, browser; the VIBE: its touch screen, its panel page on an
+                           iPad): id VIBE_TOUCH_DOWN / _MOVE /
                            _UP, down 1 while held, value = y * 512 + x in display pixels (VIBE_TOUCH_X / VIBE_TOUCH_Y). Not on
                            the soft keys (y 282-320: F1-F6); on the knob columns (y 40-282) a drag turns the knob and a plain
                            click comes as DOWN + UP when let go. Only for a firmware of the VIBE FM layout (sound parameters
-                           or named soft keys) */
+                           or named soft keys).
+                           SDK 29 – what a firmware SHOULD answer (README "Touch"): a tap on its tab row under the header
+                           (y 40-68) opens that tab (sub-page, mixer row, view, file kind), on a track letter selects
+                           the track, on a list row (tracks, files, patterns) selects it. Act on DOWN at its place.
+                           Everything stays reachable with keys and encoders – the tap is the short way. */
   VIBE_EV_FADER = 17,   /* SDK 19: a device's fader or pot (vibe_device: faders), id 0..15, value its position 0..1 (absolute) */
   VIBE_EV_SAVE = 18,    /* SDK 21: the host keeps your state NOW (a DAW saves its project or a preset; later the VIBE before it
                            switches off): write with vibe_store_write, in this call, all you want back after a restart – which
@@ -218,6 +247,32 @@ typedef struct {
 } vibe_device_info;
 int vibe_device(vibe_device_info *info);                 /* 1 = the host described it; 0 = a host without SDK 19: the base
                                                             (filled in all the same) */
+/* ---- PLAY KEYS (SDK 28, Protokoll 15e): the VIBE's KEY and SCALE -------------------------------------------------
+   One KEY and SCALE for the whole VIBE (SETTINGS → KEYS; the plugin and the browser: their own later). SHIFT held, K1-K6
+   play its first six degrees in every firmware – as VIBE_EV_KEY (key 0 = the lowest C of the keyboard, so the firmware's
+   octave holds), a chord as three; SHIFT + RETURN keeps them playing until SHIFT + RETURN again. The firmware sees
+   SHIFT let go before the first note, and neither SHIFT + K nor SHIFT + RETURN. vibe_scale() reads the KEY and SCALE –
+   for a firmware's own scale, arpeggiator or pads (BOOM, OberVave: their default). vibe_play_keys(0): the firmware has a
+   K-key mode of its own (BOOM, OberVave), the host leaves SHIFT + K and SHIFT + RETURN to it – best in vibe_on_init
+   ("play_keys": false in the firmware's card does the same before it starts). */
+enum vibe_scale_id { VIBE_SCALE_MAJOR, VIBE_SCALE_MINOR, VIBE_SCALE_DORIAN, VIBE_SCALE_PHRYGIAN, VIBE_SCALE_MIXOLYDIAN,
+                     VIBE_SCALE_HARMONIC_MINOR, VIBE_SCALE_PENTA_MAJOR, VIBE_SCALE_PENTA_MINOR, VIBE_SCALE_BLUES,
+                     VIBE_SCALE_CHROMATIC, VIBE_SCALE_COUNT };
+typedef struct {
+  uint8_t key;          /* 0 = C .. 11 = B */
+  uint8_t scale;        /* vibe_scale_id */
+  uint8_t chords;       /* 1 = K1-K6 play triads */
+  uint8_t locked;       /* 1 = SHIFT + RETURN: K1-K6 play now */
+  uint8_t own;          /* 1 = the firmware's own (vibe_scale_set), 0 = the VIBE's (SETTINGS → KEYS) */
+  uint8_t steps;        /* the scale's notes in an octave (7, 5, 6, 12) */
+  uint8_t interval[12]; /* each one's distance from the key in semitones (the first steps used) */
+} vibe_scale_info;
+int  vibe_scale(vibe_scale_info *info);       /* 1 = the host's; 0 = a host before SDK 28: C MAJOR (filled in all the same) */
+int  vibe_scale_note(const vibe_scale_info *s, int degree, int base);   /* degree 0.. above base's C + key, through the octaves */
+void vibe_play_keys(int on);                  /* 0 = the firmware plays SHIFT + K itself; 1 = the host's (the default) */
+void vibe_scale_set(int key, int scale, int chords);   /* the firmware's own KEY / SCALE (its GLOBAL page): SHIFT + K plays it
+                                                          while it runs – the VIBE's SETTINGS stay. key -1: back to the VIBE's */
+
 enum vibe_note_source { VIBE_NOTE_KEYS, VIBE_NOTE_PADS, VIBE_NOTE_MIDI, VIBE_NOTE_HOST };   /* SDK 8 */
 
 typedef struct {
@@ -254,9 +309,11 @@ void vibe_link_encoder(int encoder, const char *name, const char *value);
    when the picture changed (or every frame: the host sends only the rows that changed); px must stay valid (static).
    NULL = none any more (back to the page and the encoders). A converted FM-1 firmware does it by itself (tools/fm1). */
 void vibe_link_screen(const uint16_t *px);
-void vibe_led_ring(int encoder, float value, int bipolar);              /* obsolete: the device has no LED rings
-                                                                           (15.10.2026). Does nothing, kept so
-                                                                           SDK-1 firmwares still build. */
+/* where an encoder stands (SDK 29; was a no-op – the device has no LED rings): a remote with knobs beside the display
+   (the VIBE's iPad page) turns its knob to it. value 0..1, bipolar 1 = 0.5 is the middle. Say it in vibe_on_draw, every
+   frame, for each encoder that has a value on this page (as vibe_link_encoder); one not said this frame is a free
+   endless knob. */
+void vibe_led_ring(int encoder, float value, int bipolar);
 
 /* ---- notes (SDK 8): one way for the keys, the pads, MIDI and the host's notes -------------------------------------
    vibe_notes(VIBE_NOTES) in vibe_on_init: from then on the firmware gets VIBE_EV_NOTE instead of key events and MIDI
@@ -329,6 +386,14 @@ typedef struct {
   double  loop_start, loop_end;   /* in quarter notes */
 } vibe_transport_info;
 const vibe_transport_info *vibe_transport(void);
+/* (SDK 31) asking the host's session – on the VIBE an Ableton Link session it is part of (SETTINGS → NETWORK); everywhere
+   else (a DAW leads the plugin, the browser, a MIDI clock) nothing happens: the host's own transport is not ours to move.
+   Call them when the USER does it – TEMPO turned, PLAY / STOP pressed – while vibe_transport()->has; never from the tempo
+   the sequencer happens to play (that follows the session: asking with it would drag everyone's tempo along).
+   The answer comes the usual way: vibe_transport() and VIBE_EV_TRANSPORT bring the new tempo; a start comes on the
+   session's next bar. A START / STOP sent with vibe_transport_out counts as vibe_transport_ask_play too. */
+void vibe_transport_ask_tempo(float bpm);        /* 20..999: the session's tempo, for everyone in it */
+void vibe_transport_ask_play(int playing);       /* 1 = start (on the next bar), 0 = stop – for everyone with start/stop sync */
 
 /* ---- outputs (SDK 9): two mono outs, and the headphones' own signal ------------------------------------------------
    OUT L / OUT R are two buffers – a firmware may always put different things on them. vibe_outputs() says so to the host:

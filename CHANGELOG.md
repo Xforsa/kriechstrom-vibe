@@ -5,12 +5,30 @@ All notable changes to KRIECHSTROM for VIBE FM. The format follows
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-16
+
+The controls as in the VIBE FM SDK's UI guide, and everything without pads.
+
+### Changed
+- A chooses the track and B its sound, on every page; on SEQ A is the step and B its value (the note; on drums off, hit,
+  accent). The track's level is SHIFT + A, its engine SHIFT + B; DAMAGE and WALL are on MASTER
+- HOME, then ENTER opens MENU where there is no MENU key; SHIFT + HOME is the host's library
+- PAD FX: ENTER held plays the chosen effect (it went to the next pad)
+- built with the VIBE FM SDK 31
+
+### Added
+- without pads: SHIFT + F1-F4 mute the tracks (on SPINE: who follows), ENTER on MIXER mutes the selected one (SHIFT: solo)
+- a tap on a section of SONG, a row of AUTOMATION, a slot of MOD chooses it
+- the knobs say where they stand, for the knobs a remote draws (the VIBE's iPad page)
+
 ### Fixed
 - while a SONG plays, the stage's rings show the section that sounds (its steps, its length, a silent track empty), not
   the pattern being edited; so do STEPS and DETAIL, the pads' lights, the drum lanes' signs, the flashes on the kick and
   HAUNT's picture
 - the stage: a knob of the master's chain, once taken, turns for as long as it is held, wherever the pointer goes; before,
   it stopped over another knob's box. A fast drag no longer loses some of its way. The tempo too
+- the engine could not be changed with SHIFT held and DATA turned (the SDK takes that for F1-F6): it is SHIFT + B now
+- on the start screen the other knobs no longer turn what is behind it
 
 ## [0.6] - 2026-12-12
 

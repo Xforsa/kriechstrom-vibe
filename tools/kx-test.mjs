@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 – Copyright 2026 Sven Trogus (zvenson). VIBE FM SDK, see sdk/LICENSE and sdk/NOTICE.
 // KRIECHSTROM: tools/wasmtest.mjs with one addition, a step's "stage_shot": "name" saves the stage (SDK 23) as a PNG.
+// .. and "state": "name" that keeps what the firmware says it shows (Link's page and values, F1-F6's captions, the knobs'
+// places, the parameters) in state.json.
 // Runs a firmware .wasm in Node without a browser: sends events, renders audio to WAV and the display to PNG.
 //   node tools/wasmtest.mjs build/groove.wasm <script.json> <outdir>
 // script: [{"t":0.0,"ev":[type,id,down,value]}, {"t":1.2,"shot":"pattern"}, ...], "seconds": 8
@@ -79,7 +81,14 @@ function midiDrain(b) {
   }
   dv.setUint32(base + 4, w, true);
 }
-const shots = [], stageShots = [];
+const shots = [], stageShots = [], states = [], stateOut = {};
+function stateOf() {
+  const m = e.memory.buffer, str = (p, n) => { const u = new Uint8Array(m, p, n), z = u.indexOf(0); return Buffer.from(u.subarray(0, z < 0 ? n : z)).toString(); };
+  const l = e.vibe_wasm_link() + 4, lb = e.vibe_wasm_labels(), f = new Float32Array(m, e.vibe_wasm_leds(), 96), dv = new DataView(m), par = {};
+  for (let i = 0; i < e.vibe_wasm_param_count(); i++) par[str(dv.getUint32(e.vibe_wasm_param_info(i), true), 16)] = e.vibe_wasm_param_value(i);
+  return { page: str(l, 20), name: [0, 1, 2, 3].map((k) => str(l + 20 + k * 12, 12)), value: [0, 1, 2, 3].map((k) => str(l + 104 + k * 12, 12)),
+    f: [0, 1, 2, 3, 4, 5].map((k) => str(lb + k * 8, 8)), ring: [0, 1, 2, 3, 4, 5, 6].map((k) => f[89 + k] >= 2 ? +f[82 + k].toFixed(3) : null), par };
+}
 const here = (f) => f && (f.startsWith('/') ? f : scriptFile.replace(/[^/]*$/, '') + f);
 const in1 = readWav(here(script.input)), in2 = readWav(here(script.input2));
 const daw = script.daw || null;
@@ -105,6 +114,7 @@ for (let b = 0; b < total; b++) {
     if (s.ev) e.vibe_wasm_event(s.ev[0], s.ev[1], s.ev[2], s.ev[0] === 3 ? 0 : s.ev[3] ?? 0, s.ev[4] ?? 0);   // (a button: value 0, as every host – Protokoll 3.2)
     if (s.shot) shots.push(s.shot);
     if (s.stage_shot) stageShots.push(s.stage_shot);
+    if (s.state) states.push(s.state);
     if (s.media_remove) media.remove(s.media_remove);
     if (s.media_add) for (const [k, v] of Object.entries(mediaSrc(s.media_add))) media.add(k, v);
   }
@@ -121,7 +131,8 @@ for (let b = 0; b < total; b++) {
   const io = new Float32Array(e.memory.buffer, e.vibe_wasm_io(), 256 * 3);
   L.set(io.subarray(256, 256 + block), b * block); R.set(io.subarray(512, 512 + block), b * block);
   if (NOUT > 2) { const po = e.vibe_wasm_ports() + 14864; for (let k = 2; k < NOUT; k++) XO[k - 2].set(new Float32Array(e.memory.buffer, po + (k - 2) * 1024, block), b * block); }
-  if (b % 12 === 0 || shots.length) { const t1 = performance.now(); const fb = e.vibe_wasm_draw(); const dt = performance.now() - t1; drawMs += dt; if (dt > drawMax) drawMax = dt; draws++;
+  if (b % 12 === 0 || shots.length || states.length) { const t1 = performance.now(); const fb = e.vibe_wasm_draw(); const dt = performance.now() - t1; drawMs += dt; if (dt > drawMax) drawMax = dt; draws++;
+    while (states.length) stateOut[states.shift()] = stateOf();
     while (shots.length) png(new Uint16Array(e.memory.buffer, fb, 480 * 320), `${outDir}/${shots.shift()}.png`);
     if (stageShots.length && e.vibe_wasm_stage_info && e.vibe_wasm_stage_draw) {
       const q = e.vibe_wasm_stage_info(), dv = new DataView(e.memory.buffer), w = dv.getUint16(q, true), h = dv.getUint16(q + 2, true);
@@ -135,6 +146,7 @@ let hash = 2166136261; { const bl = new Uint32Array(L.buffer), br = new Uint32Ar
 wav(`${outDir}/audio.wav`);
 if (NOUT > 2) { const sl = L.slice(), sr2 = R.slice(); for (let k = 2; k + 1 < NOUT; k += 2) { L.set(XO[k - 2]); R.set(XO[k - 1]); wav(`${outDir}/out${k + 1}-${k + 2}.wav`); } L.set(sl); R.set(sr2); }
 if (cueBlocks) { const sl = L.slice(), sr2 = R.slice(); L.set(CL); R.set(CR); wav(`${outDir}/cue.wav`); L.set(sl); R.set(sr2); }
+if (Object.keys(stateOut).length) fs.writeFileSync(`${outDir}/state.json`, JSON.stringify(stateOut, null, 1));
 if (midiOut.length) fs.writeFileSync(`${outDir}/midi.json`, JSON.stringify(midiOut));
 console.log(JSON.stringify({ peak: +peak.toFixed(3), rms: +Math.sqrt(sum / L.length).toFixed(4), nan, out_hash: hash.toString(16).padStart(8, '0'),
   ...(e.vibe_wasm_workers && e.vibe_wasm_workers() ? { jobs: e.vibe_wasm_workers(), jobs_order: script.jobs_reverse ? '2-1-0' : '0-1-2' } : {}),

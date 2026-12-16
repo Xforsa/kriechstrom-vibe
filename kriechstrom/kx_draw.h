@@ -155,12 +155,10 @@ static void kx_draw_cards(int pg, int y)
 static const char *const KX_START_KEY[4] = {"LAST", "DEMO", "EMPTY", "MINE"};   /* (the start screen's keys F1-F4) */
 static void kx_draw_soft(void)
 {
-    static const char *const T0[4] = {"T1", "T2", "T3", "T4"};
-    const char *const *T = kx_start ? KX_START_KEY : T0;
     uint32_t i;
     for (i = 0; i < 6u; i++) {
         int x = 2 + (int)i * 80;
-        const char *s = i < 4u ? T[i] : kx_start ? "" : i == 4u ? kx_f5_name() : "UNDO";
+        const char *s = i < 4u ? (kx_start ? KX_START_KEY[i] : kx_f_name(i)) : kx_start ? "" : i == 4u ? kx_f5_name() : "UNDO";
         int sel = i < 4u && (kx_start ? (int)i == kx_start_sel : i == song.sel);
         if (sel)
             vg_rect(x + 4, 288, 70, 28, vg_mix(C_BG, TRK_RGB[i], 0.85f));
@@ -592,8 +590,8 @@ static void kx_draw_midi(int x, int y, int w, int h)
 static void kx_draw_song(int x, int y, int w, int h)
 {
     uint32_t n = chain_config.count, sel = ui.song_row, first, r, k;
-    int rh = 18, rows = h / rh;
-    first = sel + 1u > (uint32_t)rows ? sel + 1u - (uint32_t)rows : 0u;
+    int rh = KX_SONG_RH, rows = KX_SONG_ROWS;
+    first = kx_song_first();
     for (k = 0; k < NTRK; k++)
         vg_text(k == 0 ? "T1" : k == 1 ? "T2" : k == 2 ? "T3" : "T4", x + 70 + (int)k * 60, y, VG_SMALL, TRK_RGB[k], VG_LEFT);
     vg_text("REPS", x + 330, y, VG_SMALL, C_DIM, VG_LEFT);
@@ -631,8 +629,9 @@ static void kx_draw_events(int x, int y, int w, int h)
     const track_t *t = TSEL;
     uint16_t rw[EV_ROWS];
     uint32_t n = ev_list(rw), cur = ev_row(n), first, r;
-    int rh = 17, rows = h / rh;
-    first = cur > (uint32_t)rows / 2u ? cur - (uint32_t)rows / 2u : 0u;
+    int rh = KX_EV_RH, rows = KX_EV_ROWS;
+    (void)h;
+    first = kx_ev_first(cur);
     for (r = first; r < n && r < first + (uint32_t)rows; r++) {
         uint32_t cc = rw[r], kk = cc >> 8, step = ev_step_of(cc), id;
         int ry = y + (int)(r - first) * rh, on = r == cur;
@@ -1616,7 +1615,7 @@ static void kx_draw_padfx(int x, int y, int w, int h)
         int fx = clamp(kx_ic[IC_PF0 + sel], 0, KX_NFX - 1), tw;
         tw = vg_text(kx_fx_name(fx), x, y + 92, VG_BOLD, C_RED, VG_LEFT);
         vg_text(kx_fx_what(fx), x + tw + 10, y + 92, VG_SMALL, TE_INK, VG_LEFT);
-        vg_text("HOLD THE PAD TO HEAR", x + w, y + 92, VG_SMALL, TE_MID, VG_RIGHT);
+        vg_text("HOLD PAD / ENTER TO HEAR", x + w, y + 92, VG_SMALL, TE_MID, VG_RIGHT);
     }
 }
 
@@ -1846,15 +1845,15 @@ static void kx_draw_help(void)
      * that are the same everywhere */
     static const char *const G[] = {
         "KEYS", "the selected track", "PADS 1-4", "mute (SHIFT: solo)", "PADS 5-8", "DICE (SHIFT: OOPS)",
-        "PADS 9-16", "hold effects", "SHIFT + 9-16", "8 more (PAD FX)", "A / B", "level / DAMAGE",
-        "SHIFT + B", "WALL", "F1-F4 / F6", "the track / UNDO", "MENU", "or SHIFT + HOME",
+        "PADS 9-16", "hold effects", "SHIFT + 9-16", "8 more (PAD FX)", "A / B", "track / its sound",
+        "SHIFT + A / B", "level / engine", "F1-F4", "track (SHIFT: mute)", "MENU", "or HOME, then ENTER",
         "SHIFT", "hold, or tap once", "RETURN", "back to the last page",
     };
     static char lab[4][24];
     const char *r[44];
     int n = 0, pg = kx_page, kp = kx_knob_page(), k;
     const char *f5 = kx_f5_name(), *f5w = "", *dw = kx_data_on_cards() ? "the DATA card" :
-                                                pg == PG_MIXER ? "the track's level" : "sound (SHIFT: engine)",
+                                                pg == PG_MIXER ? "the track's level" : "the sound",
                *ew = kx_data_on_cards() ? "DATA to the next card" : "";
     for (k = 0; k < 4; k++) {
         kx_card c;
@@ -1877,7 +1876,7 @@ static void kx_draw_help(void)
     if (pg == PG_MIXER)
         r[n++] = "ENC 1-4", r[n++] = "T1-T4 level";
     if (pg == PG_MIXER)
-        r[n++] = "SHIFT + ENC", r[n++] = "T1-T4 pan";
+        r[n++] = "SHIFT + ENC", r[n++] = "T1-T4 pan", ew = "mute (SHIFT: solo)";
     if (pg == PG_GRID)
         dw = "the step", ew = "the step on / off";
     else if (pg >= 0 && pg < (int)NPAGES && PAGES[pg].scope == SC_STEP)
@@ -1898,7 +1897,7 @@ static void kx_draw_help(void)
     else if (pg == PG_HUB)
         ew = "open the tile's page", dw = "the tile";
     else if (pg == PG_PADFX)
-        ew = "the next pad", dw = "the pad's effect";
+        ew = "held: play it", dw = "the pad's effect";
     else if (pg == PG_SPINE)
         ew = "the next step", dw = "the step's chord";
     else if (pg >= 0 && pg < (int)NPAGES && PAGES[pg].graph == GR_EVENTS)
@@ -1944,6 +1943,7 @@ static void kx_draw_help(void)
         r[n++] = "", r[n++] = "";
     for (k = 0; k < (int)(sizeof G / sizeof G[0]) && n < 44; k++)
         r[n++] = G[k] && kx_streq(G[k], "mute (SHIFT: solo)") && pg == PG_SPINE ? "who follows SPINE" :
+                 G[k] && kx_streq(G[k], "track / its sound") && kx_step_page() ? "step / its value" :
                  G[k] && kx_streq(G[k], "the selected track") && pg == PG_SPINE ? "move the followers" :
                  G[k] && kx_streq(G[k], "DICE (SHIFT: OOPS)") && pg == PG_MASTER ? "DMG WALL SPLC HAUNT" :
                  G[k] && kx_streq(G[k], "DICE (SHIFT: OOPS)") && IS_PED_PAGE(pg) ? "pedal 1-3 off, 4 all" : G[k];
@@ -2103,7 +2103,7 @@ static void kx_labels(void)
     for (i = 0; i < 6u; i++)
         vibe_label(VB_K1 + (int)i, K[i]);
     for (i = 0; i < 4u; i++)
-        vibe_label(VB_F1 + (int)i, kx_start ? KX_START_KEY[i] : (const char *const[4]){"T1", "T2", "T3", "T4"}[i]);
+        vibe_label(VB_F1 + (int)i, kx_start ? KX_START_KEY[i] : kx_f_name(i));
     vibe_label(VB_F5, kx_start ? "" : kx_f5_name());
     vibe_label(VB_F6, kx_start ? "" : "UNDO");
 }
@@ -2232,8 +2232,8 @@ static void kx_ui_draw(void)
         case GR_FX: kx_draw_sends(12, 96, 456, 110, t, col); break;
         case GR_SCALE: kx_draw_scale(12, 98, 456, 104, t); break;
         case GR_ARP: kx_draw_arp(12, 98, 456, 104, t, col); break;
-        case GR_SONG: kx_draw_song(8, 96, 464, 110); break;
-        case GR_EVENTS: kx_draw_events(8, 98, 464, 108); break;
+        case GR_SONG: kx_draw_song(8, KX_SONG_Y, 464, 110); break;
+        case GR_EVENTS: kx_draw_events(8, KX_EV_Y, 464, 108); break;
         default:
             if (t->eng_req == ENGI_FM6 && (p->scope == SC_ENGINE || fop_page(p->graph)))
                 kx_draw_fm6(12, 94, 456, 112, song.sel, fop_page(p->graph) ? (int)fop_op : -1);   /* (kx_pics.h) */
@@ -2275,6 +2275,18 @@ static void kx_ui_draw(void)
             kx_card c;
             kx_card_of(kp, k, &c);
             vibe_link_encoder(VE_1 + (int)k, c.on ? c.label : "", c.on ? c.val : "");
+            if (kx_start || (pg >= 0 && pg < (int)NPAGES && (PAGES[pg].graph == GR_SONG || PAGES[pg].graph == GR_EVENTS)))
+                continue;                         /* (lists: free knobs) */
+            if (pg == PG_MIXER) {                 /* (SDK 29: where the knobs stand, for a remote's) */
+                uint32_t id = kx_shift ? P_PAN : P_LEVEL;
+                c.on = 1, c.bip = (int)kx_shift;
+                c.pos = (float)(trk[k].p[id] - TP[id].min) / (float)(TP[id].max - TP[id].min);
+            }
+            if (!c.on || (pg != PG_MIXER && !c.label))
+                continue;
+            vibe_led_ring(VE_1 + (int)k, c.pos, c.bip);
+            if ((pg == PG_MIXER && k == song.sel) || (kx_data_on_cards() && (int)k == kx_data_card))
+                vibe_led_ring(VE_DATA, c.pos, c.bip);
         }
     }
     kx_fx_badge();                                /* (a held effect's picture, in the corner) */

@@ -29,7 +29,15 @@ void vibe_led_pad(int p, uint32_t rgb, float level)
   padx.rgb[p] = rgb; padx.lvl[p] = level; if ((uint32_t)p >= padx.n) padx.n = (uint32_t)p + 1;
 }
 void vibe_led_button(int b, uint32_t rgb, float level) { if (b >= 0 && b < VB_COUNT) { leds.btn_rgb[b] = rgb; leds.btn_lvl[b] = level; } }
-void vibe_led_ring(int e, float v, int bipolar) { (void)e; (void)v; (void)bipolar; }   /* no rings on the device */
+/* (27.11.2026) the rings again – not LEDs (the device has none) but the knobs a remote draws beside the display (the iPad
+   page): where an encoder stands now. ring_bipolar: 0 = none this frame (a free endless knob), 2 = 0..1, 3 = bipolar
+   (0.5 the middle) – an older firmware leaves 0 there. Said while drawing, every frame, as Link; vibe_wasm_draw clears it. */
+void vibe_led_ring(int e, float v, int bipolar)
+{
+  if (e < 0 || e >= VE_COUNT) return;
+  leds.ring[e] = v < 0 ? 0 : v > 1 ? 1 : v; leds.ring_bipolar[e] = bipolar ? 3.0f : 2.0f;
+}
+static void ring_begin(void) { for (int e = 0; e < VE_COUNT; e++) leds.ring_bipolar[e] = 0; }
 static char labels[VB_COUNT][8];
 void vibe_label(int b, const char *t) { if (b < 0 || b >= VB_COUNT) return; int i = 0; for (; t && t[i] && i < 7; i++) labels[b][i] = t[i]; labels[b][i] = 0; }
 
@@ -147,6 +155,35 @@ int vibe_store_size(const char *n) { int l = store_name(n); return l ? vibe_host
 int vibe_store_delete(const char *n) { int l = store_name(n); return l ? vibe_host_store(3, n, l, 0, 0) : -1; }
 /* SDK 19: the device (op 14, the host fills the struct as it is laid out in vibe.h); no answer = the base, VIBE FM original */
 _Static_assert(sizeof(vibe_device_info) == 52, "op 14's layout is the hosts' (Protokoll 15b): 52 bytes");
+/* SDK 28: PLAY KEYS – the VIBE's KEY and SCALE (op 16: key, scale, chords, flags), the firmware's own K-key mode (op 17) */
+static const uint8_t SC_STEPS[VIBE_SCALE_COUNT] = { 7, 7, 7, 7, 7, 7, 5, 5, 6, 12 };
+static const uint8_t SC_IVS[VIBE_SCALE_COUNT][12] = {
+  { 0, 2, 4, 5, 7, 9, 11 }, { 0, 2, 3, 5, 7, 8, 10 }, { 0, 2, 3, 5, 7, 9, 10 }, { 0, 1, 3, 5, 7, 8, 10 },
+  { 0, 2, 4, 5, 7, 9, 10 }, { 0, 2, 3, 5, 7, 8, 11 }, { 0, 2, 4, 7, 9 }, { 0, 3, 5, 7, 10 }, { 0, 3, 5, 6, 7, 10 },
+  { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 } };
+int vibe_scale(vibe_scale_info *info)
+{
+  if (!info) return 0;
+  uint8_t b[4] = { 0, 0, 0, 0 };
+  int r = vibe_host_store(16, "", 0, b, 4), ok = r == 4 && b[0] < 12 && b[1] < VIBE_SCALE_COUNT;
+  if (!ok) b[0] = b[1] = b[2] = b[3] = 0;
+  info->key = b[0]; info->scale = b[1]; info->chords = b[2] ? 1 : 0; info->locked = b[3] & 1; info->own = (b[3] >> 2) & 1;
+  info->steps = SC_STEPS[b[1]]; for (int i = 0; i < 12; i++) info->interval[i] = SC_IVS[b[1]][i];
+  return ok;
+}
+int vibe_scale_note(const vibe_scale_info *s, int degree, int base)
+{
+  if (!s || !s->steps) return base;
+  int n = s->steps, o = degree >= 0 ? degree / n : -((-degree + n - 1) / n), d = degree - o * n;
+  return base + s->key % 12 + 12 * o + s->interval[d];
+}
+void vibe_play_keys(int on) { uint8_t v = on ? 1 : 0; vibe_host_store(17, "", 0, &v, 1); }
+void vibe_scale_set(int key, int scale, int chords)
+{
+  uint8_t b[3] = { (uint8_t)(key < 0 ? 255 : key % 12), (uint8_t)(scale < 0 || scale >= VIBE_SCALE_COUNT ? 0 : scale), (uint8_t)(chords ? 1 : 0) };
+  vibe_host_store(18, "", 0, b, 3);
+}
+
 int vibe_device(vibe_device_info *info)
 {
   if (!info) return 0;
@@ -334,10 +371,15 @@ static uint32_t utf8_next(const char **s) {
   if ((c >> 4) == 14) { c = ((c & 15) << 12) | ((p[1] & 63) << 6) | (p[2] & 63); *s += 3; return c; }
   *s += 1; return '?';
 }
+/* (SDK 28, 23.11.2026) a character the face does not have: its '?', else its space, else its first glyph – never a
+   loop and never past the face's table. VG_HUGE has no lowercase and no '?': "Cmaj7" in VG_HUGE hung the firmware (the
+   fallback asked for '?' forever) – found by Alex Enkerli (mvane yard) */
 static const vf_glyph *glyph(const vf_font *f, uint32_t cp) {
-  if (cp >= 32 && cp < 127 && f->g[cp - 32].cp == cp) return &f->g[cp - 32];
+  if (cp >= 32 && cp - 32 < f->count && f->g[cp - 32].cp == cp) return &f->g[cp - 32];
   for (int i = 0; i < f->count; i++) if (f->g[i].cp == cp) return &f->g[i];
-  return glyph(f, '?');
+  for (int i = 0; i < f->count; i++) if (f->g[i].cp == '?') return &f->g[i];
+  for (int i = 0; i < f->count; i++) if (f->g[i].cp == ' ') return &f->g[i];
+  return &f->g[0];
 }
 /* (SDK 23) font | VG_X2: the same face twice the size, pixel for pixel – for the stage (960 x 540 and more) */
 #define VG_SCALE(font) (((font) & VG_X2) ? 2 : 1)
@@ -774,9 +816,15 @@ VIBE_EXPORT(vibe_wasm_param_changed) uint32_t vibe_wasm_param_changed(int word) 
 }
 
 /* ---- SDK 8: the host's position – a table the host fills before each audio block (found by its export's name) ------- */
-static vibe_transport_info vtransport = { 0, 0, 0.0f, 4, 4, 0.0, 0.0, 0, 0.0, 0.0 };
+/* (SDK 31) behind the position's 64 bytes: what the firmware asks the host's session for – a host that knows it finds
+   the magic at @64 ("VTA1"; @68 f32 tempo, @72 its counter, @76 i32 play, @80 its counter); every other host never reads that far. */
+static struct { vibe_transport_info t; uint32_t magic; float ask_bpm; uint32_t ask_bpm_n; int32_t ask_play; uint32_t ask_play_n; }
+  vtr = { { 0, 0, 0.0f, 4, 4, 0.0, 0.0, 0, 0.0, 0.0 }, 0x31415456u /* "VTA1" */, 0.0f, 0, 0, 0 };
+#define vtransport vtr.t
 const vibe_transport_info *vibe_transport(void) { return &vtransport; }
-VIBE_EXPORT(vibe_wasm_transport) void *vibe_wasm_transport(void) { return &vtransport; }
+VIBE_EXPORT(vibe_wasm_transport) void *vibe_wasm_transport(void) { return &vtr; }
+void vibe_transport_ask_tempo(float bpm) { if (bpm >= 20.0f && bpm <= 999.0f) { vtr.ask_bpm = bpm; vtr.ask_bpm_n++; } }
+void vibe_transport_ask_play(int playing) { vtr.ask_play = playing != 0; vtr.ask_play_n++; }
 
 /* ---- SDK 9: MIDI out – a queue in the firmware's memory the host drains after every audio block (Protokoll 7.4) ----
    One writer (the firmware, or the SDK's clock), one reader (the host): data, VIBE_RELEASE, then the counter (6.2).
@@ -1063,7 +1111,7 @@ VIBE_EXPORT(vibe_wasm_audio) void vibe_wasm_audio(int frames, int has_input) {
   }
 }
 VIBE_EXPORT(vibe_wasm_rear) void *vibe_wasm_rear(void) { return &rear; }
-VIBE_EXPORT(vibe_wasm_draw) uint16_t *vibe_wasm_draw(void) { vf_hold_check(); link_begin(); vg_begin(framebuffer); vibe_on_draw(framebuffer); vg_begin(framebuffer); sk_draw(); link_end(); return framebuffer; }
+VIBE_EXPORT(vibe_wasm_draw) uint16_t *vibe_wasm_draw(void) { vf_hold_check(); link_begin(); ring_begin(); vg_begin(framebuffer); vibe_on_draw(framebuffer); vg_begin(framebuffer); sk_draw(); link_end(); return framebuffer; }
 
 /* ---- SDK 23: the stage – a second, bigger picture the firmware draws itself (docs/sdk-23-buehne.md, Protokoll 9.5) ---- */
 static struct { uint16_t w, h; uint32_t background; uint8_t want, flags, pad[2]; } stage_info;   /* (the host reads it once after init) */
